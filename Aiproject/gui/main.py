@@ -29,6 +29,7 @@ from gui.dashboard_ui import (
     create_section_header, create_stat_card, create_action_button,
     build_dashboard_accent, build_top_bar,
 )
+from gui.theme import get_theme, toggle_theme, theme_label
 from database import (
     initialize_database,
     create_user,
@@ -62,6 +63,12 @@ PINK = "#FB7185"
 
 current_user = None
 last_result = None
+
+stat_cards = []
+dashboard_accent_canvas = None
+preview_axis = None
+preview_canvas = None
+preview_figure = None
 
 ALGORITHMS = {
     "BFS": run_bfs,
@@ -812,6 +819,7 @@ def on_calculate():
     }
     recommendation_label.config(text=get_algorithm_recommendation(algorithm_name, distance, explored))
     update_dashboard_status(plan=plan, start=start, goal=goal, algorithm_name=algorithm_name)
+    render_dashboard_preview(path)
     show_graph_window(path, algorithm_name, distance, explored, elapsed, fuel, cost)
     show_smart_trip_settings(path, alternative_routes(start, goal, 3))
 
@@ -968,6 +976,106 @@ def show_search_history():
     refresh_history()
 
 
+def sync_theme_globals():
+    global BG_COLOR, PANEL_BG, CARD_BG, INPUT_BG, GRAPH_BG, BORDER_COLOR, FG_COLOR, MUTED_COLOR
+    theme = get_theme()
+    BG_COLOR = theme["bg"]
+    PANEL_BG = theme["panel"]
+    CARD_BG = theme["card"]
+    INPUT_BG = theme["input"]
+    GRAPH_BG = theme["graph"]
+    BORDER_COLOR = theme["border"]
+    FG_COLOR = theme["fg"]
+    MUTED_COLOR = theme["muted"]
+
+
+def apply_app_theme():
+    sync_theme_globals()
+    theme = get_theme()
+    window.configure(bg=theme["bg"])
+    top_bar.configure(bg=theme["topbar"], highlightbackground=theme["border"])
+    left_shell.configure(bg=theme["panel"], highlightbackground=theme["border"])
+    left_canvas.configure(bg=theme["panel"])
+    left.configure(bg=theme["panel"])
+    right.configure(bg=theme["panel"], highlightbackground=theme["border"])
+    head.configure(bg=theme["panel"])
+    status_strip.configure(bg=theme["card"], highlightbackground=theme["border"])
+    results.configure(bg=theme["panel"])
+    preview_shell.configure(bg=theme["panel"], highlightbackground=theme["border"])
+    route_box.configure(bg=theme["route_box"], highlightbackground=theme["route_border"])
+    route_header.configure(bg=theme["route_box"])
+    route_label.configure(bg=theme["route_box"], fg=theme["fg"])
+    recommendation_label.configure(bg=theme["route_box"])
+    route_summary_label.configure(bg=theme["panel"], fg=theme["muted"])
+    transport_badge.configure(bg=theme["badge_bg"])
+    for entry in (mileage_entry, price_entry, passengers_entry, budget_entry):
+        entry.configure(bg=theme["input"], fg=theme["fg"], insertbackground=theme["fg"],
+                        highlightbackground=theme["border"])
+    theme_toggle_button.configure(text=theme_label(), bg=theme["card"], fg=theme["fg"])
+    profile_button.configure(bg=theme["input"], fg=theme["fg"])
+    for card in stat_cards:
+        card["frame"].configure(bg=theme["panel"], highlightbackground=theme["border"])
+        card["card"].configure(bg=theme["card"])
+        card["title"].configure(bg=theme["card"], fg=theme["muted"])
+        card["subtitle"].configure(bg=theme["card"], fg=theme["muted"])
+        card["value"].configure(bg=theme["card"])
+    for box in status_strip.winfo_children():
+        box.configure(bg=theme["card"])
+        for child in box.winfo_children():
+            child.configure(bg=theme["card"])
+    style.configure("Dark.TCombobox", fieldbackground=theme["input"], background=theme["input"], foreground=theme["fg"])
+    style.configure("Treeview", background=theme["card"], fieldbackground=theme["card"], foreground=theme["fg"])
+    style.configure("Treeview.Heading", background=theme["panel"], foreground=CYAN)
+    if dashboard_accent_canvas and hasattr(dashboard_accent_canvas, "redraw_accent"):
+        dashboard_accent_canvas.redraw_accent()
+    if preview_axis is not None:
+        preview_figure.set_facecolor(theme["graph"])
+        render_dashboard_preview((last_result or {}).get("path"))
+
+
+def toggle_app_theme():
+    toggle_theme()
+    apply_app_theme()
+
+
+def render_dashboard_preview(path=None):
+    if preview_axis is None:
+        return
+    theme = get_theme()
+    preview_axis.clear()
+    preview_axis.set_facecolor(theme["graph"])
+    if not path or len(path) < 2:
+        preview_axis.text(
+            0.5, 0.5, "Route preview will appear here\nafter you calculate a journey",
+            ha="center", va="center", color=theme["muted"], fontsize=10,
+            transform=preview_axis.transAxes,
+        )
+        preview_axis.set_axis_off()
+        preview_canvas.draw_idle()
+        return
+
+    graph = build_visible_graph(path)
+    positions, _ = clear_positions(path)
+    route_edges = list(zip(path, path[1:]))
+    edge_color = "#5B6778" if theme["name"] == "dark" else "#9DB9D8"
+    nx.draw_networkx_edges(graph, positions, edgelist=route_edges, ax=preview_axis,
+                           edge_color=edge_color, width=2.5, alpha=0.9)
+    nx.draw_networkx_edges(graph, positions, edgelist=route_edges, ax=preview_axis,
+                           edge_color=ORANGE, width=3.5, alpha=0.95)
+    nx.draw_networkx_nodes(graph, positions, nodelist=path, ax=preview_axis,
+                           node_color=ORANGE, edgecolors="white", linewidths=1.5, node_size=900)
+    nx.draw_networkx_nodes(graph, positions, nodelist=[path[0]], ax=preview_axis,
+                           node_color=GREEN, edgecolors="white", linewidths=2, node_size=980)
+    nx.draw_networkx_nodes(graph, positions, nodelist=[path[-1]], ax=preview_axis,
+                           node_color=PINK, edgecolors="white", linewidths=2, node_size=980)
+    nx.draw_networkx_labels(graph, positions, labels={city: str(i + 1) for i, city in enumerate(path)},
+                            ax=preview_axis, font_color="white", font_size=7, font_weight="bold")
+    preview_axis.set_title("Mini Route Map Preview", color=theme["fg"], fontsize=10, pad=8)
+    preview_axis.set_axis_off()
+    preview_figure.subplots_adjust(left=0.02, right=0.98, top=0.88, bottom=0.05)
+    preview_canvas.draw_idle()
+
+
 def update_dashboard_status(plan=None, start=None, goal=None, algorithm_name=None):
     """Refresh the top status strip and route summary on the dashboard."""
     dashboard_status["Transport"].config(text=transport_mode_var.get())
@@ -1006,6 +1114,7 @@ def reset_dashboard():
     recommendation_label.config(text="Tip: Open Transport & Budget to compare Local, Daewoo and Premium options.")
     route_summary_label.config(text="No active route — configure inputs and press Find Best Route.")
     update_dashboard_status()
+    render_dashboard_preview(None)
 
 
 def compare_all_algorithms():
@@ -1078,6 +1187,7 @@ def show_path_from_compare(path, name):
         return
     fuel, cost = plan.fuel_litres, plan.total_cost
     route_label.config(text=format_route_text(path))
+    render_dashboard_preview(path)
     show_graph_window(path, name, distance, 0, 0.0, fuel, cost)
 
 
@@ -1425,9 +1535,14 @@ admin_button = tk.Button(window, text="ADMIN", bg=PURPLE, fg="white", relief="fl
                          cursor="hand2", font=("Segoe UI", 8, "bold"), padx=10, pady=6)
 logout_button = tk.Button(window, text="LOGOUT", bg=PINK, fg="white", relief="flat",
                           cursor="hand2", font=("Segoe UI", 8, "bold"), padx=10, pady=6)
+theme_toggle_button = tk.Button(
+    window, text=theme_label(), command=lambda: toggle_app_theme(),
+    bg=CARD_BG, fg=FG_COLOR, relief="flat", cursor="hand2",
+    font=("Segoe UI", 8, "bold"), padx=10, pady=6,
+)
 top_bar = build_top_bar(window, user_status_label, {
     "profile": profile_button, "admin": admin_button, "logout": logout_button,
-})
+}, theme_button=theme_toggle_button)
 top_bar.grid(row=0, column=0, columnspan=2, sticky="ew", padx=10, pady=(10, 0))
 
 # The controls panel is scrollable, so every button remains reachable on
@@ -1565,8 +1680,8 @@ hint.grid(row=24, column=0, sticky="sw", pady=(20, 0))
 right = tk.Frame(window, bg=PANEL_BG, highlightbackground=BORDER_COLOR, highlightthickness=1)
 right.grid(row=1, column=1, sticky="nsew", padx=(5, 10), pady=10)
 right.grid_columnconfigure(0, weight=1)
-right.grid_rowconfigure(3, weight=1)
-build_dashboard_accent(right)
+right.grid_rowconfigure(4, weight=1)
+dashboard_accent_canvas = build_dashboard_accent(right)
 
 head = tk.Frame(right, bg=PANEL_BG, padx=24, pady=18)
 head.grid(row=0, column=0, sticky="ew")
@@ -1615,10 +1730,28 @@ for i, (title, color, subtitle) in enumerate(card_data):
     card = create_stat_card(results, title, "—", color, subtitle)
     card["frame"].grid(row=i // 3, column=i % 3, sticky="nsew", padx=5, pady=5)
     result_values[title] = card["value"]
+    stat_cards.append(card)
+
+preview_shell = tk.Frame(right, bg=PANEL_BG, padx=12, pady=8,
+                         highlightbackground=BORDER_COLOR, highlightthickness=1)
+preview_shell.grid(row=3, column=0, sticky="ew", padx=16, pady=(4, 8))
+preview_shell.grid_columnconfigure(0, weight=1)
+tk.Label(preview_shell, text="MINI ROUTE MAP PREVIEW", bg=PANEL_BG, fg=CYAN,
+         font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w", padx=4, pady=(0, 4))
+preview_holder = tk.Frame(preview_shell, bg=GRAPH_BG, height=220,
+                          highlightbackground=BORDER_COLOR, highlightthickness=1)
+preview_holder.grid(row=1, column=0, sticky="ew")
+preview_holder.grid_propagate(False)
+preview_figure = Figure(figsize=(9.5, 2.3), dpi=100, facecolor=GRAPH_BG)
+preview_axis = preview_figure.add_subplot(111)
+preview_canvas = FigureCanvasTkAgg(preview_figure, master=preview_holder)
+preview_widget = preview_canvas.get_tk_widget()
+preview_widget.configure(bg=GRAPH_BG, highlightthickness=0)
+preview_widget.pack(fill="both", expand=True)
 
 route_box = tk.Frame(right, bg="#09263A", padx=22, pady=18,
                      highlightbackground="#0E526A", highlightthickness=1)
-route_box.grid(row=3, column=0, sticky="nsew", padx=20, pady=(10, 20))
+route_box.grid(row=4, column=0, sticky="nsew", padx=20, pady=(0, 20))
 route_box.grid_columnconfigure(0, weight=1)
 route_box.grid_rowconfigure(2, weight=1)
 
@@ -1817,6 +1950,7 @@ profile_button.config(command=show_profile)
 logout_button.config(command=logout)
 admin_button.config(command=show_admin_panel)
 update_dashboard_status()
+render_dashboard_preview(None)
 
 show_auth_screen()
 window.mainloop()
