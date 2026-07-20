@@ -65,6 +65,8 @@ current_user = None
 last_result = None
 
 stat_cards = []
+dashboard_status = {}
+result_values = {}
 dashboard_accent_canvas = None
 preview_axis = None
 preview_canvas = None
@@ -1113,6 +1115,8 @@ def render_dashboard_preview(path=None):
 
 def update_dashboard_status(plan=None, start=None, goal=None, algorithm_name=None):
     """Refresh the top status strip and route summary on the dashboard."""
+    if not dashboard_status:
+        return
     dashboard_status["Transport"].config(text=transport_mode_var.get())
     budget_text = f"Rs {float(budget_var.get() or 0):,.0f}" if budget_var.get() else "Not set"
     dashboard_status["Budget"].config(text=budget_text)
@@ -1394,11 +1398,12 @@ TRANSPORT_SHORT = {
 def refresh_live_fare_estimate(*_args):
     """Update fare preview and cost cards when transport or vehicle settings change."""
     start, goal = source_var.get(), dest_var.get()
-    update_dashboard_status()
+    if dashboard_status:
+        update_dashboard_status()
 
     if start == goal:
         live_fare_box.config(text="Select different source and destination to preview fares.")
-        if not last_result:
+        if result_values and not last_result:
             result_values["Cost"].config(text="—")
             result_values["Fuel"].config(text="—")
         return
@@ -1425,12 +1430,16 @@ def refresh_live_fare_estimate(*_args):
                     f"Mileage: {mileage} km/L @ Rs {price:.0f}/L"
                 )
             )
-            result_values["Cost"].config(text=f"Rs {vehicle_cost:,.0f}")
-            result_values["Fuel"].config(text=f"{fuel_litres:.1f} L")
-            transport_badge.config(
-                text=f"{vehicle_var.get()} fuel estimate  •  Rs {vehicle_cost:,.0f}",
-                fg=CYAN,
-            )
+            if result_values:
+                result_values["Cost"].config(text=f"Rs {vehicle_cost:,.0f}")
+                result_values["Fuel"].config(text=f"{fuel_litres:.1f} L")
+            try:
+                transport_badge.config(
+                    text=f"{vehicle_var.get()} fuel estimate  •  Rs {vehicle_cost:,.0f}",
+                    fg=CYAN,
+                )
+            except (NameError, tk.TclError):
+                pass
         return
 
     if not fares:
@@ -1450,23 +1459,30 @@ def refresh_live_fare_estimate(*_args):
 
     selected = fares.get(selected_mode) or next(iter(fares.values()))
     if use_passenger_transport_var.get():
-        result_values["Cost"].config(text=f"Rs {selected['total_fare']:,.0f}")
-        result_values["Fuel"].config(text=f"Rs {selected['per_passenger']:,.0f}/person")
-        transport_badge.config(
-            text=f"{selected_mode}  •  Rs {selected['total_fare']:,.0f} estimated",
-            fg=GREEN,
-        )
-    else:
+        if result_values:
+            result_values["Cost"].config(text=f"Rs {selected['total_fare']:,.0f}")
+            result_values["Fuel"].config(text=f"Rs {selected['per_passenger']:,.0f}/person")
+        try:
+            transport_badge.config(
+                text=f"{selected_mode}  •  Rs {selected['total_fare']:,.0f} estimated",
+                fg=GREEN,
+            )
+        except (NameError, tk.TclError):
+            pass
+    elif result_values:
         preview = alternative_routes(start, goal, 1)
         if preview:
             _path, distance = preview[0]
             fuel_litres, vehicle_cost = calculate_expenses(distance, mileage, price)
             result_values["Cost"].config(text=f"Rs {vehicle_cost:,.0f}")
             result_values["Fuel"].config(text=f"{fuel_litres:.1f} L")
-            transport_badge.config(
-                text=f"{vehicle_var.get()} fuel estimate  •  Rs {vehicle_cost:,.0f}",
-                fg=CYAN,
-            )
+            try:
+                transport_badge.config(
+                    text=f"{vehicle_var.get()} fuel estimate  •  Rs {vehicle_cost:,.0f}",
+                    fg=CYAN,
+                )
+            except (NameError, tk.TclError):
+                pass
 
 
 def on_vehicle_changed(*_args):
@@ -1862,8 +1878,6 @@ mileage_entry.bind("<KeyRelease>", lambda _e: refresh_live_fare_estimate())
 price_entry.bind("<KeyRelease>", lambda _e: refresh_live_fare_estimate())
 passengers_entry.bind("<KeyRelease>", lambda _e: refresh_live_fare_estimate())
 budget_entry.bind("<KeyRelease>", lambda _e: refresh_live_fare_estimate())
-update_travel_fields()
-
 
 right = tk.Frame(window, bg=PANEL_BG, highlightbackground=BORDER_COLOR, highlightthickness=1)
 right.grid(row=1, column=1, sticky="nsew", padx=(5, 10), pady=10)
@@ -2128,9 +2142,8 @@ def show_auth_screen():
 profile_button.config(command=show_profile)
 logout_button.config(command=logout)
 admin_button.config(command=show_admin_panel)
-update_dashboard_status()
+update_travel_fields()
 render_dashboard_preview(None)
-refresh_live_fare_estimate()
 
 show_auth_screen()
 window.mainloop()
