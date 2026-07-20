@@ -108,7 +108,8 @@ def build_dashboard_accent(parent: tk.Widget) -> tk.Canvas:
 
     canvas.bind("<Configure>", redraw)
     parent.after(60, redraw)
-    canvas.lower()
+    # Canvas.lower() lowers canvas *items* and needs a tag — use Tk stacking instead.
+    parent.after_idle(lambda: canvas.tk.call("lower", canvas._w))
     canvas.redraw_accent = redraw
     return canvas
 
