@@ -24,7 +24,9 @@ from smart_features import (
     get_route_rest_areas, compare_transport_options, recommend_transport_mode,
     get_transport_route, estimate_route_fares, calculate_passenger_fare,
 )
-from gui.auth_ui import build_auth_background
+from gui.auth_ui import build_auth_background, PANEL as AUTH_PANEL, CARD as AUTH_CARD
+from gui.auth_ui import INPUT as AUTH_INPUT, BORDER as AUTH_BORDER, ACCENT as AUTH_ACCENT
+from gui.auth_ui import WHITE as AUTH_WHITE, MUTED as AUTH_MUTED, BG as AUTH_BG
 from gui.dashboard_ui import (
     create_section_header, create_stat_card, create_action_button,
     build_dashboard_accent, build_top_bar,
@@ -67,6 +69,9 @@ last_result = None
 stat_cards = []
 dashboard_status = {}
 result_values = {}
+preview_viewport = None
+preview_inner = None
+preview_window_id = None
 dashboard_accent_canvas = None
 preview_axis = None
 preview_canvas = None
@@ -1082,6 +1087,7 @@ def render_dashboard_preview(path=None):
     preview_axis.clear()
     preview_axis.set_facecolor(theme["graph"])
     if not path or len(path) < 2:
+        preview_figure.set_size_inches(10, 3.2)
         preview_axis.text(
             0.5, 0.5, "Route preview will appear here\nafter you calculate a journey",
             ha="center", va="center", color=theme["muted"], fontsize=10,
@@ -1089,7 +1095,15 @@ def render_dashboard_preview(path=None):
         )
         preview_axis.set_axis_off()
         preview_canvas.draw_idle()
+        _update_preview_scrollregion()
         return
+
+    count = len(path)
+    columns = 6 if count > 6 else max(count, 1)
+    rows = max(1, (count + columns - 1) // columns)
+    fig_width = max(10.0, columns * 2.1)
+    fig_height = max(3.0, rows * 1.55 + 0.8)
+    preview_figure.set_size_inches(fig_width, fig_height)
 
     graph = build_visible_graph(path)
     positions, _ = clear_positions(path)
@@ -1100,17 +1114,33 @@ def render_dashboard_preview(path=None):
     nx.draw_networkx_edges(graph, positions, edgelist=route_edges, ax=preview_axis,
                            edge_color=ORANGE, width=3.5, alpha=0.95)
     nx.draw_networkx_nodes(graph, positions, nodelist=path, ax=preview_axis,
-                           node_color=ORANGE, edgecolors="white", linewidths=1.5, node_size=900)
+                           node_color=ORANGE, edgecolors="white", linewidths=1.5, node_size=1100)
     nx.draw_networkx_nodes(graph, positions, nodelist=[path[0]], ax=preview_axis,
-                           node_color=GREEN, edgecolors="white", linewidths=2, node_size=980)
+                           node_color=GREEN, edgecolors="white", linewidths=2, node_size=1200)
     nx.draw_networkx_nodes(graph, positions, nodelist=[path[-1]], ax=preview_axis,
-                           node_color=PINK, edgecolors="white", linewidths=2, node_size=980)
-    nx.draw_networkx_labels(graph, positions, labels={city: str(i + 1) for i, city in enumerate(path)},
-                            ax=preview_axis, font_color="white", font_size=7, font_weight="bold")
-    preview_axis.set_title("Mini Route Map Preview", color=theme["fg"], fontsize=10, pad=8)
+                           node_color=PINK, edgecolors="white", linewidths=2, node_size=1200)
+    labels = {city: f"{i + 1}. {city[:10]}" for i, city in enumerate(path)}
+    nx.draw_networkx_labels(graph, positions, labels=labels, ax=preview_axis,
+                            font_color="white", font_size=7, font_weight="bold")
+    preview_axis.set_title(
+        f"Mini Route Map — {count} stops  (scroll to view full route)",
+        color=theme["fg"], fontsize=10, pad=10,
+    )
     preview_axis.set_axis_off()
-    preview_figure.subplots_adjust(left=0.02, right=0.98, top=0.88, bottom=0.05)
+    preview_figure.subplots_adjust(left=0.03, right=0.97, top=0.86, bottom=0.08)
     preview_canvas.draw_idle()
+    _update_preview_scrollregion()
+
+
+def _update_preview_scrollregion():
+    """Keep scrollbars in sync with the rendered matplotlib preview size."""
+    if preview_viewport is None or preview_inner is None:
+        return
+    preview_inner.update_idletasks()
+    preview_viewport.configure(scrollregion=preview_viewport.bbox("all"))
+    req_w = max(preview_inner.winfo_reqwidth(), preview_viewport.winfo_width())
+    preview_viewport.itemconfigure(preview_window_id, width=req_w)
+
 
 
 def update_dashboard_status(plan=None, start=None, goal=None, algorithm_name=None):
@@ -1130,12 +1160,18 @@ def update_dashboard_status(plan=None, start=None, goal=None, algorithm_name=Non
             text=f"Active journey: {start}  →  {goal}   |   Algorithm: {algorithm_name or algo_var.get()}"
         )
     if plan:
-        transport_badge.config(
-            text=f"{plan.transport_mode}  •  {plan.transport_budget_status}",
-            fg=GREEN if "Within" in plan.transport_budget_status or plan.transport_budget_status == "No budget set" else PINK,
-        )
+        try:
+            transport_badge.config(
+                text=f"{plan.transport_mode}  •  {plan.transport_budget_status}",
+                fg=GREEN if "Within" in plan.transport_budget_status or plan.transport_budget_status == "No budget set" else PINK,
+            )
+        except (NameError, tk.TclError):
+            pass
     else:
-        transport_badge.config(text="Awaiting search", fg=GREEN)
+        try:
+            transport_badge.config(text="Awaiting search", fg=GREEN)
+        except (NameError, tk.TclError):
+            pass
 
 
 def reset_dashboard():
@@ -1938,18 +1974,56 @@ preview_shell = tk.Frame(right, bg=PANEL_BG, padx=12, pady=8,
                          highlightbackground=BORDER_COLOR, highlightthickness=1)
 preview_shell.grid(row=3, column=0, sticky="ew", padx=16, pady=(4, 8))
 preview_shell.grid_columnconfigure(0, weight=1)
+preview_shell.grid_rowconfigure(2, weight=1)
 tk.Label(preview_shell, text="MINI ROUTE MAP PREVIEW", bg=PANEL_BG, fg=CYAN,
          font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w", padx=4, pady=(0, 4))
-preview_holder = tk.Frame(preview_shell, bg=GRAPH_BG, height=220,
-                          highlightbackground=BORDER_COLOR, highlightthickness=1)
-preview_holder.grid(row=1, column=0, sticky="ew")
-preview_holder.grid_propagate(False)
-preview_figure = Figure(figsize=(9.5, 2.3), dpi=100, facecolor=GRAPH_BG)
+tk.Label(preview_shell, text="Scroll horizontally and vertically to view the complete route.",
+         bg=PANEL_BG, fg=MUTED_COLOR, font=("Segoe UI", 8)).grid(row=1, column=0, sticky="w", padx=4, pady=(0, 6))
+
+preview_viewport = tk.Canvas(
+    preview_shell, bg=GRAPH_BG, height=300, highlightthickness=0, bd=0,
+    xscrollincrement=1, yscrollincrement=1,
+)
+preview_v_scroll = ttk.Scrollbar(preview_shell, orient="vertical", command=preview_viewport.yview)
+preview_h_scroll = ttk.Scrollbar(preview_shell, orient="horizontal", command=preview_viewport.xview)
+preview_viewport.configure(yscrollcommand=preview_v_scroll.set, xscrollcommand=preview_h_scroll.set)
+preview_viewport.grid(row=2, column=0, sticky="nsew")
+preview_v_scroll.grid(row=2, column=1, sticky="ns")
+preview_h_scroll.grid(row=3, column=0, sticky="ew")
+
+preview_inner = tk.Frame(preview_viewport, bg=GRAPH_BG)
+preview_window_id = preview_viewport.create_window((0, 0), window=preview_inner, anchor="nw")
+
+preview_figure = Figure(figsize=(10, 3.2), dpi=100, facecolor=GRAPH_BG)
 preview_axis = preview_figure.add_subplot(111)
-preview_canvas = FigureCanvasTkAgg(preview_figure, master=preview_holder)
+preview_canvas = FigureCanvasTkAgg(preview_figure, master=preview_inner)
 preview_widget = preview_canvas.get_tk_widget()
 preview_widget.configure(bg=GRAPH_BG, highlightthickness=0)
-preview_widget.pack(fill="both", expand=True)
+preview_widget.pack()
+
+
+def _on_preview_inner_configure(_event=None):
+    _update_preview_scrollregion()
+
+
+def _on_preview_wheel(event):
+    if preview_viewport is None:
+        return
+    if getattr(event, "delta", 0):
+        preview_viewport.yview_scroll(int(-event.delta / 120), "units")
+    elif getattr(event, "num", None) == 4:
+        preview_viewport.yview_scroll(-3, "units")
+    elif getattr(event, "num", None) == 5:
+        preview_viewport.yview_scroll(3, "units")
+    if event.state & 0x0001:  # Shift held — horizontal scroll
+        step = -3 if getattr(event, "delta", 0) > 0 or getattr(event, "num", None) == 4 else 3
+        preview_viewport.xview_scroll(step, "units")
+
+
+preview_inner.bind("<Configure>", _on_preview_inner_configure)
+preview_viewport.bind("<MouseWheel>", _on_preview_wheel)
+preview_viewport.bind("<Button-4>", _on_preview_wheel)
+preview_viewport.bind("<Button-5>", _on_preview_wheel)
 
 route_box = tk.Frame(right, bg="#09263A", padx=22, pady=18,
                      highlightbackground="#0E526A", highlightthickness=1)
@@ -1993,53 +2067,52 @@ route_box.bind("<Configure>", resize_route_text)
 
 
 def show_auth_screen():
-    """Clean professional sign-in screen."""
+    """Premium Apple-inspired sign-in screen."""
     global current_user
 
-    auth = tk.Frame(window, bg=BG_COLOR)
+    auth = tk.Frame(window, bg=AUTH_BG)
     auth.place(relx=0, rely=0, relwidth=1, relheight=1)
     auth.lift()
     build_auth_background(auth)
 
-    # Compact login card — fixed size, no stretched empty space
-    shell = tk.Frame(
-        auth,
-        bg=PANEL_BG,
-        padx=32,
-        pady=28,
-        highlightbackground=BORDER_COLOR,
-        highlightthickness=1,
-    )
-    shell.place(relx=0.78, rely=0.5, anchor="center", width=400)
+    # Frosted glass-style card
+    outer = tk.Frame(auth, bg=AUTH_BORDER, padx=1, pady=1)
+    outer.place(relx=0.76, rely=0.5, anchor="center", width=420)
 
-    tk.Label(shell, text="AI ROUTE SYSTEM", bg=PANEL_BG, fg=CYAN,
-             font=("Segoe UI", 10, "bold")).pack(anchor="w")
+    shell = tk.Frame(outer, bg=AUTH_PANEL, padx=36, pady=32)
+    shell.pack(fill="both", expand=True)
 
-    title = tk.Label(shell, text="Welcome Back", bg=PANEL_BG, fg=FG_COLOR,
-                     font=("Segoe UI", 26, "bold"))
-    title.pack(anchor="w", pady=(10, 2))
+    accent_bar = tk.Frame(shell, bg=AUTH_ACCENT, height=3)
+    accent_bar.pack(fill="x", pady=(0, 18))
+
+    tk.Label(shell, text="AI Route System", bg=AUTH_PANEL, fg=AUTH_ACCENT,
+             font=("Segoe UI", 11, "bold")).pack(anchor="w")
+
+    title = tk.Label(shell, text="Welcome Back", bg=AUTH_PANEL, fg=AUTH_WHITE,
+                     font=("Segoe UI", 28, "bold"))
+    title.pack(anchor="w", pady=(8, 4))
 
     subtitle = tk.Label(
         shell,
-        text="Sign in to open your route dashboard.",
-        bg=PANEL_BG, fg=MUTED_COLOR, font=("Segoe UI", 10), wraplength=320, justify="left",
+        text="Sign in to access your live route dashboard.",
+        bg=AUTH_PANEL, fg=AUTH_MUTED, font=("Segoe UI", 11), wraplength=330, justify="left",
     )
-    subtitle.pack(anchor="w", pady=(0, 20))
+    subtitle.pack(anchor="w", pady=(0, 22))
 
-    form = tk.Frame(shell, bg=PANEL_BG)
+    form = tk.Frame(shell, bg=AUTH_PANEL)
     form.pack(fill="x")
     form.grid_columnconfigure(0, weight=1)
 
     def make_field(row, label_text, secret=False):
-        label = tk.Label(form, text=label_text, bg=PANEL_BG, fg=MUTED_COLOR,
-                         font=("Segoe UI", 8, "bold"))
-        label.grid(row=row * 2, column=0, sticky="w", pady=(0 if row == 0 else 12, 4))
+        label = tk.Label(form, text=label_text, bg=AUTH_PANEL, fg=AUTH_MUTED,
+                         font=("Segoe UI", 9, "bold"))
+        label.grid(row=row * 2, column=0, sticky="w", pady=(0 if row == 0 else 14, 6))
         entry = tk.Entry(
-            form, bg=INPUT_BG, fg=FG_COLOR, insertbackground=FG_COLOR,
+            form, bg=AUTH_INPUT, fg=AUTH_WHITE, insertbackground=AUTH_WHITE,
             relief="flat", show="●" if secret else "", font=("Segoe UI", 12),
-            highlightbackground=BORDER_COLOR, highlightthickness=1,
+            highlightbackground=AUTH_BORDER, highlightthickness=1,
         )
-        entry.grid(row=row * 2 + 1, column=0, sticky="ew", ipady=10)
+        entry.grid(row=row * 2 + 1, column=0, sticky="ew", ipady=11)
         return label, entry
 
     full_name_label, full_name_entry = make_field(0, "FULL NAME")
@@ -2101,21 +2174,21 @@ def show_auth_screen():
             messagebox.showerror("Database Error", str(error))
 
     action_button = tk.Button(
-        shell, text="SIGN IN", command=submit,
-        bg=CYAN, fg=BG_COLOR,
-        activebackground="#1ab8cc", activeforeground=BG_COLOR,
+        shell, text="Sign In", command=submit,
+        bg=AUTH_ACCENT, fg=AUTH_WHITE,
+        activebackground="#0077ed", activeforeground=AUTH_WHITE,
         relief="flat", cursor="hand2",
         font=("Segoe UI", 12, "bold"),
-        padx=16, pady=0, height=1,
+        padx=16, pady=0, height=1, bd=0,
     )
-    action_button.pack(fill="x", ipady=11, pady=(22, 8))
+    action_button.pack(fill="x", ipady=12, pady=(24, 10))
 
     switch_button = tk.Button(
-        shell, text="Create a new account", bg=PANEL_BG, fg=ORANGE,
-        activebackground=PANEL_BG, activeforeground=ORANGE, relief="flat",
-        cursor="hand2", font=("Segoe UI", 9, "bold"), bd=0,
+        shell, text="Create a new account", bg=AUTH_PANEL, fg=AUTH_ACCENT,
+        activebackground=AUTH_PANEL, activeforeground="#64d2ff", relief="flat",
+        cursor="hand2", font=("Segoe UI", 10, "bold"), bd=0,
     )
-    switch_button.pack(pady=(0, 4))
+    switch_button.pack(pady=(0, 2))
 
     def switch_mode():
         mode["signup"] = not mode["signup"]
@@ -2124,13 +2197,13 @@ def show_auth_screen():
         if signup:
             title.config(text="Create Account")
             subtitle.config(text="Register to save routes and travel history.")
-            action_button.config(text="CREATE ACCOUNT")
+            action_button.config(text="Create Account")
             switch_button.config(text="Already registered? Sign in")
             full_name_entry.focus_set()
         else:
             title.config(text="Welcome Back")
-            subtitle.config(text="Sign in to open your route dashboard.")
-            action_button.config(text="SIGN IN")
+            subtitle.config(text="Sign in to access your live route dashboard.")
+            action_button.config(text="Sign In")
             switch_button.config(text="Create a new account")
             username_entry.focus_set()
 
