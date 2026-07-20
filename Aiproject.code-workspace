@@ -1,0 +1,15 @@
+{
+  "folders": [
+    {
+      "name": "Aiproject",
+      "path": "Aiproject"
+    }
+  ],
+  "settings": {
+    "python.defaultInterpreterPath": "python3",
+    "files.exclude": {
+      "**/__pycache__": true,
+      "**/*.pyc": true
+    }
+  }
+}
