@@ -25,6 +25,10 @@ from smart_features import (
     get_transport_route,
 )
 from gui.auth_ui import build_auth_background
+from gui.dashboard_ui import (
+    create_section_header, create_stat_card, create_action_button,
+    build_dashboard_accent, build_top_bar,
+)
 from database import (
     initialize_database,
     create_user,
@@ -807,6 +811,7 @@ def on_calculate():
         "fuel": fuel, "cost": cost, "source": start, "destination": goal, "trip_plan": plan,
     }
     recommendation_label.config(text=get_algorithm_recommendation(algorithm_name, distance, explored))
+    update_dashboard_status(plan=plan, start=start, goal=goal, algorithm_name=algorithm_name)
     show_graph_window(path, algorithm_name, distance, explored, elapsed, fuel, cost)
     show_smart_trip_settings(path, alternative_routes(start, goal, 3))
 
@@ -963,6 +968,30 @@ def show_search_history():
     refresh_history()
 
 
+def update_dashboard_status(plan=None, start=None, goal=None, algorithm_name=None):
+    """Refresh the top status strip and route summary on the dashboard."""
+    dashboard_status["Transport"].config(text=transport_mode_var.get())
+    budget_text = f"Rs {float(budget_var.get() or 0):,.0f}" if budget_var.get() else "Not set"
+    dashboard_status["Budget"].config(text=budget_text)
+    trip = "Round Trip" if round_trip_var.get() else "One Way"
+    if use_passenger_transport_var.get():
+        trip += " • Passenger Fare"
+    dashboard_status["Trip Type"].config(text=trip)
+    dashboard_status["Road Filter"].config(text=road_type_var.get())
+
+    if start and goal:
+        route_summary_label.config(
+            text=f"Active journey: {start}  →  {goal}   |   Algorithm: {algorithm_name or algo_var.get()}"
+        )
+    if plan:
+        transport_badge.config(
+            text=f"{plan.transport_mode}  •  {plan.transport_budget_status}",
+            fg=GREEN if "Within" in plan.transport_budget_status or plan.transport_budget_status == "No budget set" else PINK,
+        )
+    else:
+        transport_badge.config(text="Awaiting search", fg=GREEN)
+
+
 def reset_dashboard():
     source_var.set(cities[0])
     dest_var.set(cities[-1])
@@ -973,8 +1002,10 @@ def reset_dashboard():
     price_entry.delete(0, tk.END); price_entry.insert(0, "280")
     for label in result_values.values():
         label.config(text="—")
-    route_label.config(text="No route calculated yet.")
-    recommendation_label.config(text="Run a search to receive an algorithm recommendation.")
+    route_label.config(text="No route calculated yet.\n\nUse the left panel to choose cities, then click Find Best Route.")
+    recommendation_label.config(text="Tip: Open Transport & Budget to compare Local, Daewoo and Premium options.")
+    route_summary_label.config(text="No active route — configure inputs and press Find Best Route.")
+    update_dashboard_status()
 
 
 def compare_all_algorithms():
@@ -1381,14 +1412,28 @@ style.configure("Treeview", background=CARD_BG, fieldbackground=CARD_BG,
 style.configure("Treeview.Heading", background=PANEL_BG, foreground=CYAN,
                 font=("Segoe UI", 9, "bold"))
 
-window.grid_columnconfigure(0, weight=0, minsize=330)
+window.grid_columnconfigure(0, weight=0, minsize=350)
 window.grid_columnconfigure(1, weight=1)
-window.grid_rowconfigure(0, weight=1)
+window.grid_rowconfigure(0, weight=0)
+window.grid_rowconfigure(1, weight=1)
+
+user_status_label = tk.Label(window, text="", bg="#08192b", fg=CYAN,
+                             font=("Segoe UI", 10, "bold"))
+profile_button = tk.Button(window, text="PROFILE", bg=INPUT_BG, fg=FG_COLOR,
+                         relief="flat", cursor="hand2", font=("Segoe UI", 8, "bold"), padx=10, pady=6)
+admin_button = tk.Button(window, text="ADMIN", bg=PURPLE, fg="white", relief="flat",
+                         cursor="hand2", font=("Segoe UI", 8, "bold"), padx=10, pady=6)
+logout_button = tk.Button(window, text="LOGOUT", bg=PINK, fg="white", relief="flat",
+                          cursor="hand2", font=("Segoe UI", 8, "bold"), padx=10, pady=6)
+top_bar = build_top_bar(window, user_status_label, {
+    "profile": profile_button, "admin": admin_button, "logout": logout_button,
+})
+top_bar.grid(row=0, column=0, columnspan=2, sticky="ew", padx=10, pady=(10, 0))
 
 # The controls panel is scrollable, so every button remains reachable on
 # laptops with short displays or when Windows display scaling is above 100%.
 left_shell = tk.Frame(window, bg=PANEL_BG, highlightbackground=BORDER_COLOR, highlightthickness=1)
-left_shell.grid(row=0, column=0, sticky="nsew", padx=(10, 5), pady=10)
+left_shell.grid(row=1, column=0, sticky="nsew", padx=(10, 5), pady=10)
 left_shell.grid_rowconfigure(0, weight=1)
 left_shell.grid_columnconfigure(0, weight=1)
 
@@ -1414,10 +1459,10 @@ left_canvas.bind("<Configure>", resize_left_panel)
 left.bind("<Configure>", update_left_scrollregion)
 left_canvas.bind_all("<MouseWheel>", lambda e: left_canvas.yview_scroll(int(-e.delta / 120), "units"))
 
-tk.Label(left, text="Route Inputs", bg=PANEL_BG, fg=FG_COLOR,
-         font=("Segoe UI", 18, "bold")).grid(row=0, column=0, sticky="w")
-tk.Label(left, text="Choose cities, algorithm and preferred road type.", bg=PANEL_BG, fg=MUTED_COLOR,
-         font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w", pady=(2, 20))
+tk.Label(left, text="", bg=PANEL_BG).grid(row=0, column=0)
+create_section_header(left, "01", "Route Configuration",
+                      "Select cities, algorithm and road category").grid(
+    row=1, column=0, sticky="w", pady=(0, 12))
 
 cities = sorted(road_network.keys())
 source_var = tk.StringVar(value=cities[0])
@@ -1440,7 +1485,7 @@ use_passenger_transport_var = tk.BooleanVar(value=False)
 
 def field_label(text, row):
     tk.Label(left, text=text, bg=PANEL_BG, fg=FG_COLOR,
-             font=("Segoe UI", 9, "bold")).grid(row=row, column=0, sticky="w", pady=(12, 5))
+             font=("Segoe UI", 9, "bold")).grid(row=row, column=0, sticky="w", pady=(8, 4))
 
 field_label("Source City", 2)
 ttk.Combobox(left, textvariable=source_var, values=cities, state="readonly",
@@ -1455,106 +1500,155 @@ field_label("Road Type", 8)
 ttk.Combobox(left, textvariable=road_type_var, values=ROAD_TYPES, state="readonly",
              style="Dark.TCombobox").grid(row=9, column=0, sticky="ew", ipady=5)
 
+create_section_header(left, "02", "Travel & Budget",
+                      "Vehicle metrics and passenger transport").grid(
+    row=10, column=0, sticky="w", pady=(16, 10))
+
 number_frame = tk.Frame(left, bg=PANEL_BG)
-number_frame.grid(row=10, column=0, sticky="ew", pady=(15, 0))
+number_frame.grid(row=11, column=0, sticky="ew")
 number_frame.grid_columnconfigure((0, 1), weight=1)
 tk.Label(number_frame, text="Mileage (km/L)", bg=PANEL_BG, fg=FG_COLOR,
          font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w")
 tk.Label(number_frame, text="Petrol Price", bg=PANEL_BG, fg=FG_COLOR,
          font=("Segoe UI", 9, "bold")).grid(row=0, column=1, sticky="w", padx=(8, 0))
 mileage_entry = tk.Entry(number_frame, bg=INPUT_BG, fg=FG_COLOR, insertbackground=FG_COLOR,
-                         relief="flat", font=("Segoe UI", 11))
+                         relief="flat", font=("Segoe UI", 11),
+                         highlightbackground=BORDER_COLOR, highlightthickness=1)
 price_entry = tk.Entry(number_frame, bg=INPUT_BG, fg=FG_COLOR, insertbackground=FG_COLOR,
-                       relief="flat", font=("Segoe UI", 11))
+                       relief="flat", font=("Segoe UI", 11),
+                       highlightbackground=BORDER_COLOR, highlightthickness=1)
 mileage_entry.insert(0, "15"); price_entry.insert(0, "280")
 mileage_entry.grid(row=1, column=0, sticky="ew", ipady=10, padx=(0, 5), pady=(5, 0))
 price_entry.grid(row=1, column=1, sticky="ew", ipady=10, padx=(5, 0), pady=(5, 0))
 
-for row, (text, command, bg, fg) in enumerate([
-    ("SMART TRIP SETTINGS", show_smart_trip_settings, GREEN, BG_COLOR),
-    ("VIEW REST AREAS & STOPS", show_rest_stops_window, BLUE, BG_COLOR),
-    ("PASSENGER TRANSPORT & BUDGET", show_transport_budget_window, PURPLE, "white"),
-    ("FIND BEST ROUTE   ➜", on_calculate, CYAN, BG_COLOR),
-    ("COMPARE ALL ALGORITHMS", compare_all_algorithms, ORANGE, "white"),
-    ("VIEW SEARCH HISTORY", show_search_history, PURPLE, "white"),
-    ("RESET DASHBOARD", reset_dashboard, INPUT_BG, MUTED_COLOR),
-], start=11):
-    tk.Button(left, text=text, command=command, bg=bg, fg=fg, activebackground=bg,
-              activeforeground=fg, relief="flat", cursor="hand2",
-              font=("Segoe UI", 11, "bold"), pady=12).grid(
-        row=row, column=0, sticky="ew", pady=(18 if row == 11 else 8, 0))
+budget_frame = tk.Frame(left, bg=PANEL_BG)
+budget_frame.grid(row=12, column=0, sticky="ew", pady=(10, 0))
+budget_frame.grid_columnconfigure((0, 1), weight=1)
+tk.Label(budget_frame, text="Passengers", bg=PANEL_BG, fg=FG_COLOR,
+         font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w")
+tk.Label(budget_frame, text="Budget (PKR)", bg=PANEL_BG, fg=FG_COLOR,
+         font=("Segoe UI", 9, "bold")).grid(row=0, column=1, sticky="w", padx=(8, 0))
+passengers_entry = tk.Entry(budget_frame, textvariable=passengers_var, bg=INPUT_BG, fg=FG_COLOR,
+                            insertbackground=FG_COLOR, relief="flat", font=("Segoe UI", 11),
+                            highlightbackground=BORDER_COLOR, highlightthickness=1)
+budget_entry = tk.Entry(budget_frame, textvariable=budget_var, bg=INPUT_BG, fg=FG_COLOR,
+                        insertbackground=FG_COLOR, relief="flat", font=("Segoe UI", 11),
+                        highlightbackground=BORDER_COLOR, highlightthickness=1)
+passengers_entry.grid(row=1, column=0, sticky="ew", ipady=10, padx=(0, 5), pady=(5, 0))
+budget_entry.grid(row=1, column=1, sticky="ew", ipady=10, padx=(5, 0), pady=(5, 0))
 
-hint = tk.Label(left, text="F11: Full Screen    Esc: Exit Full Screen", bg=PANEL_BG,
-                fg=MUTED_COLOR, font=("Segoe UI", 8))
-hint.grid(row=19, column=0, sticky="sw", pady=(25, 0))
+field_label("Passenger Transport", 13)
+ttk.Combobox(left, textvariable=transport_mode_var, values=list(PASSENGER_TRANSPORT),
+             state="readonly", style="Dark.TCombobox").grid(row=14, column=0, sticky="ew", ipady=5)
+
+create_section_header(left, "03", "Quick Actions",
+                      "Plan, compare and review your journey").grid(
+    row=15, column=0, sticky="w", pady=(18, 10))
+
+for row, (text, command, bg, fg, icon) in enumerate([
+    ("Smart Trip Settings", show_smart_trip_settings, GREEN, BG_COLOR, "⚙"),
+    ("Rest Areas & Stops", show_rest_stops_window, BLUE, BG_COLOR, "📍"),
+    ("Transport & Budget", show_transport_budget_window, PURPLE, "white", "💳"),
+    ("Find Best Route", on_calculate, CYAN, BG_COLOR, "➜"),
+    ("Compare Algorithms", compare_all_algorithms, ORANGE, "white", "📊"),
+    ("Search History", show_search_history, PURPLE, "white", "🕘"),
+    ("Reset Dashboard", reset_dashboard, INPUT_BG, MUTED_COLOR, "↺"),
+], start=16):
+    create_action_button(left, text, command, bg, fg, icon).grid(
+        row=row, column=0, sticky="ew", pady=(10 if row == 16 else 6, 0))
+
+hint = tk.Label(left, text="F11 Full Screen  •  Esc Exit  •  Login required for history",
+                bg=PANEL_BG, fg=MUTED_COLOR, font=("Segoe UI", 8))
+hint.grid(row=24, column=0, sticky="sw", pady=(20, 0))
 
 
 right = tk.Frame(window, bg=PANEL_BG, highlightbackground=BORDER_COLOR, highlightthickness=1)
-right.grid(row=0, column=1, sticky="nsew", padx=(5, 10), pady=10)
+right.grid(row=1, column=1, sticky="nsew", padx=(5, 10), pady=10)
 right.grid_columnconfigure(0, weight=1)
-right.grid_rowconfigure(2, weight=1)
+right.grid_rowconfigure(3, weight=1)
+build_dashboard_accent(right)
 
-head = tk.Frame(right, bg=PANEL_BG, padx=26, pady=22)
+head = tk.Frame(right, bg=PANEL_BG, padx=24, pady=18)
 head.grid(row=0, column=0, sticky="ew")
-head_top = tk.Frame(head, bg=PANEL_BG)
-head_top.pack(fill="x")
-tk.Label(head_top, text="AI Route Optimization Dashboard", bg=PANEL_BG, fg=FG_COLOR,
-         font=("Segoe UI", 22, "bold")).pack(side="left")
-user_status_label = tk.Label(head_top, text="", bg=PANEL_BG, fg=CYAN,
-                             font=("Segoe UI", 10, "bold"))
-user_status_label.pack(side="right", padx=(10, 0))
-profile_button = tk.Button(head_top, text="PROFILE", bg=INPUT_BG, fg=FG_COLOR, relief="flat", cursor="hand2", font=("Segoe UI", 8, "bold"), padx=10, pady=6)
-profile_button.pack(side="right", padx=5)
-admin_button = tk.Button(head_top, text="ADMIN", bg=PURPLE, fg="white", relief="flat", cursor="hand2", font=("Segoe UI", 8, "bold"), padx=10, pady=6)
-admin_button.pack(side="right", padx=5)
-logout_button = tk.Button(head_top, text="LOGOUT", bg=PINK, fg="white", relief="flat", cursor="hand2", font=("Segoe UI", 8, "bold"), padx=10, pady=6)
-logout_button.pack(side="right", padx=5)
-tk.Label(head, text="Select a road category and algorithm, then view the route in a clean full-screen graph.",
-         bg=PANEL_BG, fg=MUTED_COLOR, font=("Segoe UI", 10)).pack(anchor="w", pady=(5, 0))
+tk.Label(head, text="LIVE ROUTE DASHBOARD", bg=PANEL_BG, fg=CYAN,
+         font=("Segoe UI", 10, "bold")).pack(anchor="w")
+tk.Label(head, text="Results, discovered route and travel recommendations",
+         bg=PANEL_BG, fg=FG_COLOR, font=("Segoe UI", 18, "bold")).pack(anchor="w", pady=(4, 0))
+route_summary_label = tk.Label(
+    head, text="No active route — configure inputs and press Find Best Route.",
+    bg=PANEL_BG, fg=MUTED_COLOR, font=("Segoe UI", 10), wraplength=900, justify="left",
+)
+route_summary_label.pack(anchor="w", pady=(6, 0))
 
-results = tk.Frame(right, bg=PANEL_BG, padx=18, pady=10)
-results.grid(row=1, column=0, sticky="ew", padx=8)
+status_strip = tk.Frame(right, bg=CARD_BG, padx=16, pady=12,
+                        highlightbackground=BORDER_COLOR, highlightthickness=1)
+status_strip.grid(row=1, column=0, sticky="ew", padx=16, pady=(0, 8))
+for col in range(4):
+    status_strip.grid_columnconfigure(col, weight=1)
+dashboard_status = {}
+for col, (title, color) in enumerate([
+    ("Transport", GREEN), ("Budget", ORANGE), ("Trip Type", CYAN), ("Road Filter", PURPLE),
+]):
+    box = tk.Frame(status_strip, bg=CARD_BG, padx=8)
+    box.grid(row=0, column=col, sticky="ew")
+    tk.Label(box, text=title.upper(), bg=CARD_BG, fg=MUTED_COLOR,
+             font=("Segoe UI", 8, "bold")).pack(anchor="w")
+    lbl = tk.Label(box, text="—", bg=CARD_BG, fg=color, font=("Segoe UI", 11, "bold"), anchor="w")
+    lbl.pack(anchor="w", pady=(4, 0))
+    dashboard_status[title] = lbl
+
+results = tk.Frame(right, bg=PANEL_BG, padx=14, pady=6)
+results.grid(row=2, column=0, sticky="ew", padx=8)
 for c in range(3):
     results.grid_columnconfigure(c, weight=1)
 
 result_values = {}
 card_data = [
-    ("Algorithm", CYAN), ("Distance", ORANGE), ("Explored", PURPLE),
-    ("Time", GREEN), ("Fuel", BLUE), ("Cost", PINK),
+    ("Algorithm", CYAN, "Selected search method"),
+    ("Distance", ORANGE, "Total route distance"),
+    ("Explored", PURPLE, "Nodes visited by AI"),
+    ("Time", GREEN, "Execution performance"),
+    ("Fuel", BLUE, "Fuel or passenger fare"),
+    ("Cost", PINK, "Estimated journey cost"),
 ]
-for i, (title, color) in enumerate(card_data):
-    card = tk.Frame(results, bg=CARD_BG, padx=18, pady=16,
-                    highlightbackground=BORDER_COLOR, highlightthickness=1)
-    card.grid(row=i // 3, column=i % 3, sticky="nsew", padx=6, pady=6)
-    tk.Label(card, text=title.upper(), bg=CARD_BG, fg=MUTED_COLOR,
-             font=("Segoe UI", 8, "bold")).pack(anchor="w")
-    value = tk.Label(card, text="—", bg=CARD_BG, fg=color,
-                     font=("Segoe UI", 14, "bold"), wraplength=260, justify="left")
-    value.pack(anchor="w", pady=(8, 0))
-    result_values[title] = value
+for i, (title, color, subtitle) in enumerate(card_data):
+    card = create_stat_card(results, title, "—", color, subtitle)
+    card["frame"].grid(row=i // 3, column=i % 3, sticky="nsew", padx=5, pady=5)
+    result_values[title] = card["value"]
 
 route_box = tk.Frame(right, bg="#09263A", padx=22, pady=18,
                      highlightbackground="#0E526A", highlightthickness=1)
-route_box.grid(row=2, column=0, sticky="nsew", padx=24, pady=(12, 22))
+route_box.grid(row=3, column=0, sticky="nsew", padx=20, pady=(10, 20))
 route_box.grid_columnconfigure(0, weight=1)
-route_box.grid_rowconfigure(1, weight=1)
+route_box.grid_rowconfigure(2, weight=1)
 
-tk.Label(route_box, text="DISCOVERED ROUTE", bg="#09263A", fg=CYAN,
-         font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="nw")
+route_header = tk.Frame(route_box, bg="#09263A")
+route_header.grid(row=0, column=0, sticky="ew")
+tk.Label(route_header, text="DISCOVERED ROUTE", bg="#09263A", fg=CYAN,
+         font=("Segoe UI", 9, "bold")).pack(side="left")
+transport_badge = tk.Label(route_header, text="Awaiting search", bg="#0d3348", fg=GREEN,
+                           font=("Segoe UI", 8, "bold"), padx=10, pady=4)
+transport_badge.pack(side="right")
+
 route_label = tk.Label(
     route_box,
-    text="No route calculated yet.",
+    text="No route calculated yet.\n\nUse the left panel to choose cities, then click Find Best Route.",
     bg="#09263A",
     fg=FG_COLOR,
-    font=("Segoe UI", 11, "bold"),
+    font=("Segoe UI", 12, "bold"),
     justify="left",
     anchor="nw",
     padx=0,
     pady=0,
 )
-route_label.grid(row=1, column=0, sticky="nsew", pady=(10, 0))
-recommendation_label = tk.Label(route_box, text="Run a search to receive an algorithm recommendation.", bg="#09263A", fg=GREEN, font=("Segoe UI", 9, "bold"), justify="left", anchor="w")
-recommendation_label.grid(row=2, column=0, sticky="ew", pady=(12, 0))
+route_label.grid(row=2, column=0, sticky="nsew", pady=(12, 0))
+recommendation_label = tk.Label(
+    route_box,
+    text="Tip: Open Transport & Budget to compare Local, Daewoo and Premium options.",
+    bg="#09263A", fg=GREEN, font=("Segoe UI", 9, "bold"),
+    justify="left", anchor="w", wraplength=900,
+)
+recommendation_label.grid(row=3, column=0, sticky="ew", pady=(14, 0))
 
 # Always wrap according to the real available dashboard width.
 def resize_route_text(event):
@@ -1722,6 +1816,7 @@ def show_auth_screen():
 profile_button.config(command=show_profile)
 logout_button.config(command=logout)
 admin_button.config(command=show_admin_panel)
+update_dashboard_status()
 
 show_auth_screen()
 window.mainloop()
