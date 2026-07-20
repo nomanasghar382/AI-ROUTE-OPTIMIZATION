@@ -114,18 +114,22 @@ def build_dashboard_accent(parent: tk.Widget) -> tk.Canvas:
 
 
 def build_top_bar(parent, user_label: tk.Label, buttons: dict, theme_button: tk.Button | None = None) -> tk.Frame:
+    """Top navigation bar with a stable grid layout so buttons never overlap the title."""
     theme = _t()
-    bar = tk.Frame(parent, bg=theme["topbar"], padx=20, pady=14,
+    bar = tk.Frame(parent, bg=theme["topbar"], padx=20, pady=12,
                    highlightbackground=theme["border"], highlightthickness=1)
+    bar.grid_columnconfigure(0, weight=1)
+    bar.grid_columnconfigure(1, weight=0)
+
     left = tk.Frame(bar, bg=theme["topbar"])
-    left.pack(side="left", fill="y")
+    left.grid(row=0, column=0, sticky="w")
     tk.Label(left, text="AI ROUTE OPTIMIZER", bg=theme["topbar"], fg=CYAN,
              font=("Segoe UI", 10, "bold")).pack(anchor="w")
     tk.Label(left, text="Smart Dashboard", bg=theme["topbar"], fg=theme["fg"],
              font=("Segoe UI", 20, "bold")).pack(anchor="w", pady=(2, 0))
 
     chips = tk.Frame(bar, bg=theme["topbar"])
-    chips.pack(side="left", padx=(28, 0))
+    chips.grid(row=1, column=0, sticky="w", pady=(10, 0))
     for text, color in [
         ("7 AI Algorithms", CYAN),
         ("Transport Budget", GREEN),
@@ -134,14 +138,16 @@ def build_top_bar(parent, user_label: tk.Label, buttons: dict, theme_button: tk.
     ]:
         chip = tk.Label(chips, text=text, bg=theme["card"], fg=color, padx=10, pady=5,
                         font=("Segoe UI", 8, "bold"))
-        chip.pack(side="left", padx=(0, 8), pady=14)
+        chip.pack(side="left", padx=(0, 8))
 
     right = tk.Frame(bar, bg=theme["topbar"])
-    right.pack(side="right")
+    right.grid(row=0, column=1, rowspan=2, sticky="ne", padx=(20, 0))
+    btn_row = tk.Frame(right, bg=theme["topbar"])
+    btn_row.pack(anchor="e")
     if theme_button is not None:
-        theme_button.pack(side="right", padx=4)
-    user_label.pack(in_=right, side="right", padx=(12, 0))
+        theme_button.pack(in_=btn_row, side="right", padx=(6, 0))
     for key in ("logout", "admin", "profile"):
-        buttons[key].pack(side="right", padx=4)
-    bar._theme_widgets = [bar, left, chips, right]
+        buttons[key].pack(in_=btn_row, side="right", padx=(6, 0))
+    user_label.pack(in_=right, anchor="e", pady=(8, 0))
+    bar._theme_widgets = [bar, left, chips, right, btn_row]
     return bar

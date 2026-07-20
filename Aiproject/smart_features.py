@@ -25,8 +25,8 @@ PASSENGER_TRANSPORT = {
         "label": "Local Transport (Wagon / Coaster)",
         "description": "Sab se sasta option. Zyada stops, local roads, basic facilities.",
         "tier": "budget",
-        "fare_per_km": 3.8,
-        "base_fare": 120.0,
+        "fare_per_km": 6.5,
+        "base_fare": 350.0,
         "speed_factor": 1.45,
         "comfort": "Basic",
         "operator": "Local Wagon / Coaster Stand",
@@ -38,8 +38,8 @@ PASSENGER_TRANSPORT = {
         "label": "Daewoo Bus (AC Intercity)",
         "description": "Bech ka option. Fixed AC schedule on motorway and highway corridors.",
         "tier": "standard",
-        "fare_per_km": 9.5,
-        "base_fare": 500.0,
+        "fare_per_km": 14.0,
+        "base_fare": 900.0,
         "speed_factor": 1.12,
         "comfort": "Standard AC",
         "operator": "Daewoo / Faisal Movers",
@@ -51,12 +51,12 @@ PASSENGER_TRANSPORT = {
         "label": "High Standard Vehicle (Premium Coach)",
         "description": "Sab se mehnga aur comfortable. Motorway-only premium service.",
         "tier": "premium",
-        "fare_per_km": 22.0,
-        "base_fare": 1500.0,
+        "fare_per_km": 32.0,
+        "base_fare": 2800.0,
         "speed_factor": 0.95,
         "comfort": "Premium Business",
         "operator": "Executive Coach / Business Class",
-        "allowed_roads": {"Motorway"},
+        "allowed_roads": {"Motorway", "Highway"},
         "facilities": "Recliner seat, Wi-Fi, meals, lounge stops, hostess, USB charging",
         "route_policy": "Express motorway-only predefined premium corridors",
     },
@@ -98,6 +98,16 @@ PREDEFINED_TRANSPORT_ROUTES: dict[tuple[str, str], dict[str, list[str]]] = {
         "Local Transport": ["Abbottabad", "Mansehra"],
         "Daewoo Bus": ["Abbottabad", "Haripur", "Mansehra"],
         "High Standard Vehicle": ["Abbottabad", "Haripur", "Mansehra"],
+    },
+    ("Abbottabad", "Taxila"): {
+        "Local Transport": ["Abbottabad", "Haripur", "Taxila"],
+        "Daewoo Bus": ["Abbottabad", "Haripur", "Taxila"],
+        "High Standard Vehicle": ["Abbottabad", "Haripur", "Taxila"],
+    },
+    ("Abbottabad", "Islamabad"): {
+        "Local Transport": ["Abbottabad", "Haripur", "Hasan Abdal", "Islamabad"],
+        "Daewoo Bus": ["Abbottabad", "Haripur", "Hasan Abdal", "Islamabad"],
+        "High Standard Vehicle": ["Abbottabad", "Haripur", "Hasan Abdal", "Islamabad"],
     },
 }
 
@@ -339,6 +349,33 @@ def calculate_passenger_fare(distance_km: float, passengers: int, mode: str, rou
     total_distance = distance_km * 2 if round_trip else distance_km
     per_passenger = profile["base_fare"] + (total_distance * profile["fare_per_km"])
     return round(per_passenger * max(passengers, 1), 2)
+
+
+def estimate_route_fares(
+    start: str,
+    goal: str,
+    passengers: int = 1,
+    round_trip: bool = False,
+) -> dict[str, dict]:
+    """Return realistic fare estimates for every available transport mode on a city pair."""
+    results: dict[str, dict] = {}
+    if start == goal:
+        return results
+
+    for mode in PASSENGER_TRANSPORT:
+        route_info = get_transport_route(start, goal, mode)
+        if not route_info:
+            continue
+        total_fare = calculate_passenger_fare(route_info.distance_km, passengers, mode, round_trip=round_trip)
+        per_passenger = round(total_fare / max(passengers, 1), 2)
+        results[mode] = {
+            "distance_km": route_info.distance_km,
+            "total_fare": total_fare,
+            "per_passenger": per_passenger,
+            "route_stops": " → ".join(route_info.path),
+            "route_name": route_info.route_name,
+        }
+    return results
 
 
 def compare_transport_options(

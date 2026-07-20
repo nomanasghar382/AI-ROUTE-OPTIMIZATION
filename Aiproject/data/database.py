@@ -93,6 +93,10 @@ add_road_detail('Nowshera', 'Peshawar', 'Motorway', 'M-1')
 add_road_detail('Hasan Abdal', 'Haripur', 'Motorway', 'M-15')
 add_road_detail('Haripur', 'Abbottabad', 'Motorway', 'M-15')
 add_road_detail('Abbottabad', 'Mansehra', 'Motorway', 'M-15')
+add_road_detail('Haripur', 'Taxila', 'Highway', 'GT Road / Hazara Link')
+add_road_detail('Islamabad', 'Taxila', 'Highway', 'GT Road')
+add_road_detail('Hasan Abdal', 'Islamabad', 'Highway', 'GT Road')
+add_road_detail('Islamabad', 'Rawalpindi', 'Highway', 'GT Road')
 
 # Other motorway corridors already represented in the network
 add_road_detail('Islamabad', 'Lahore', 'Motorway', 'M-2')
