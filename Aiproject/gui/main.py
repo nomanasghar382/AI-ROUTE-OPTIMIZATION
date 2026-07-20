@@ -2081,7 +2081,7 @@ def show_auth_screen():
 
     # Frosted glass-style card
     outer = tk.Frame(auth, bg=AUTH_BORDER, padx=1, pady=1)
-    outer.place(relx=0.76, rely=0.5, anchor="center", width=420)
+    outer.place(relx=0.82, rely=0.5, anchor="center", width=400)
 
     shell = tk.Frame(outer, bg=AUTH_PANEL, padx=36, pady=32)
     shell.pack(fill="both", expand=True)
@@ -2091,6 +2091,8 @@ def show_auth_screen():
 
     tk.Label(shell, text="AI Route System", bg=AUTH_PANEL, fg=AUTH_ACCENT,
              font=("Segoe UI", 11, "bold")).pack(anchor="w")
+    tk.Label(shell, text="Premium UI  •  v2.0", bg=AUTH_PANEL, fg=AUTH_MUTED,
+             font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(2, 0))
 
     title = tk.Label(shell, text="Welcome Back", bg=AUTH_PANEL, fg=AUTH_WHITE,
                      font=("Segoe UI", 28, "bold"))
