@@ -22,7 +22,9 @@ from smart_features import (
     VEHICLES, TRAFFIC_FACTORS, WEATHER_FACTORS, ROAD_FACTORS, PASSENGER_TRANSPORT,
     calculate_trip, alternative_routes, smart_algorithm,
     get_route_rest_areas, compare_transport_options, recommend_transport_mode,
+    get_transport_route,
 )
+from gui.auth_ui import build_auth_background
 from database import (
     initialize_database,
     create_user,
@@ -548,8 +550,9 @@ def show_smart_trip_settings(path=None, alternatives=None):
                            font=("Segoe UI", 17, "bold"), wraplength=900, justify="left")
     route_title.grid(row=0, column=0, columnspan=2, sticky="w", padx=22, pady=(22, 10))
     detail_labels = {}
-    details = ["Vehicle", "Transport Mode", "Priority", "Traffic", "Weather", "Road Condition", "Departure",
-               "Passengers / Luggage", "Passenger Fare", "Budget Status", "Recommended Algorithm"]
+    details = ["Vehicle", "Transport Mode", "Transport Route", "Priority", "Traffic", "Weather",
+               "Road Condition", "Departure", "Passengers / Luggage", "Passenger Fare",
+               "Budget Status", "Recommended Algorithm"]
     for idx, name in enumerate(details):
         box = tk.Frame(overview_inner, bg=CARD_BG, padx=14, pady=11,
                        highlightbackground=BORDER_COLOR, highlightthickness=1)
@@ -581,15 +584,15 @@ def show_smart_trip_settings(path=None, alternatives=None):
 
     transport_table = ttk.Treeview(
         transport_tab,
-        columns=("Mode", "Operator", "Comfort", "Per Person", "Total Fare", "Travel Time", "Budget", "Pick"),
+        columns=("Mode", "Tier", "Facilities", "Route", "Per Person", "Total Fare", "Travel Time", "Budget", "Pick"),
         show="headings",
     )
     for col, width in zip(
-        ("Mode", "Operator", "Comfort", "Per Person", "Total Fare", "Travel Time", "Budget", "Pick"),
-        (170, 180, 110, 110, 120, 110, 170, 70),
+        ("Mode", "Tier", "Facilities", "Route", "Per Person", "Total Fare", "Travel Time", "Budget", "Pick"),
+        (150, 80, 220, 280, 100, 110, 95, 150, 60),
     ):
         transport_table.heading(col, text=col)
-        transport_table.column(col, width=width, anchor="center")
+        transport_table.column(col, width=width, anchor="w" if col in {"Facilities", "Route"} else "center")
     transport_table.pack(fill="both", expand=True, padx=18, pady=18)
 
     alt_table = ttk.Treeview(alternatives_tab, columns=("Option", "Route", "Distance", "Est. Cost"), show="headings")
@@ -652,6 +655,7 @@ def show_smart_trip_settings(path=None, alternatives=None):
         values = {
             "Vehicle": vehicle_var.get(),
             "Transport Mode": f'{plan.transport_mode} ({plan.transport_budget_status})',
+            "Transport Route": plan.transport_route_name or "—",
             "Priority": priority_var.get(),
             "Traffic": f"{traffic_var.get()} (delay factor {TRAFFIC_FACTORS[traffic_var.get()]:.2f}x)",
             "Weather": f"{weather_var.get()} ({WEATHER_FACTORS[weather_var.get()]:.2f}x)",
@@ -681,8 +685,9 @@ def show_smart_trip_settings(path=None, alternatives=None):
         for option in plan.transport_options:
             hours = int(option.estimated_hours)
             minutes = int((option.estimated_hours - hours) * 60)
+            tier_label = {"budget": "Cheap", "standard": "Mid", "premium": "Premium"}.get(option.tier, option.tier)
             transport_table.insert("", "end", values=(
-                option.label, option.operator, option.comfort,
+                option.label, tier_label, option.facilities, option.route_stops,
                 f"Rs {option.fare_per_passenger:,.0f}",
                 f"Rs {option.total_fare:,.0f}",
                 f"{hours}h {minutes}m",
@@ -1141,18 +1146,19 @@ def show_transport_budget_window(path=None):
     frame = tk.Frame(popup, bg=PANEL_BG, padx=12, pady=12,
                      highlightbackground=BORDER_COLOR, highlightthickness=1)
     frame.pack(fill="both", expand=True, padx=18, pady=(0, 10))
-    columns = ("Mode", "Operator", "Comfort", "Per Person", "Total Fare", "Travel Time", "Budget", "Pick")
+    columns = ("Mode", "Tier", "Facilities", "Predefined Route", "Per Person", "Total Fare", "Time", "Budget", "Pick")
     table = ttk.Treeview(frame, columns=columns, show="headings")
-    for col, width in zip(columns, (180, 190, 110, 110, 120, 110, 180, 70)):
+    for col, width in zip(columns, (150, 70, 210, 320, 100, 110, 90, 150, 60)):
         table.heading(col, text=col)
-        table.column(col, width=width, anchor="center")
+        table.column(col, width=width, anchor="w" if col in {"Facilities", "Predefined Route"} else "center")
     table.pack(fill="both", expand=True)
 
     for option in options:
         hours = int(option.estimated_hours)
         minutes = int((option.estimated_hours - hours) * 60)
+        tier_label = {"budget": "Cheap", "standard": "Mid", "premium": "Premium"}.get(option.tier, option.tier)
         table.insert("", "end", values=(
-            option.label, option.operator, option.comfort,
+            option.label, tier_label, option.facilities, option.route_stops,
             f"Rs {option.fare_per_passenger:,.0f}",
             f"Rs {option.total_fare:,.0f}",
             f"{hours}h {minutes}m",
@@ -1171,7 +1177,12 @@ def show_transport_budget_window(path=None):
                 transport_mode_var.set(mode)
                 use_passenger_transport_var.set(True)
                 popup.destroy()
-                messagebox.showinfo("Transport Updated", f"Selected transport mode: {mode}")
+                route = get_transport_route(source_var.get(), dest_var.get(), mode)
+                route_text = " → ".join(route.path) if route else "Route unavailable"
+                messagebox.showinfo(
+                    "Transport Updated",
+                    f"Selected: {mode}\n\nPredefined Route:\n{route_text}",
+                )
                 return
 
     controls = tk.Frame(popup, bg=BG_COLOR)
@@ -1553,71 +1564,63 @@ route_box.bind("<Configure>", resize_route_text)
 
 
 def show_auth_screen():
-    """Display a reliable Sign In / Sign Up screen before the dashboard."""
+    """Professional sign-in screen with route optimization background."""
     global current_user
 
     auth = tk.Frame(window, bg=BG_COLOR)
     auth.place(relx=0, rely=0, relwidth=1, relheight=1)
     auth.lift()
+    build_auth_background(auth)
 
     shell = tk.Frame(
         auth,
         bg=PANEL_BG,
-        padx=42,
-        pady=36,
+        padx=40,
+        pady=34,
         highlightbackground=BORDER_COLOR,
         highlightthickness=1,
     )
-    shell.place(relx=0.5, rely=0.5, anchor="center", width=500)
+    shell.place(relx=0.72, rely=0.5, anchor="center", width=430, relheight=0.78)
 
-    tk.Label(
-        shell,
-        text="AI ROUTE SYSTEM",
-        bg=PANEL_BG,
-        fg=CYAN,
-        font=("Segoe UI", 10, "bold"),
-    ).pack(anchor="w")
+    badge = tk.Frame(shell, bg="#08334A", padx=12, pady=8)
+    badge.pack(anchor="w")
+    tk.Label(badge, text="SECURE ACCESS", bg="#08334A", fg=CYAN,
+             font=("Segoe UI", 9, "bold")).pack()
 
-    title = tk.Label(
-        shell,
-        text="Welcome Back",
-        bg=PANEL_BG,
-        fg=FG_COLOR,
-        font=("Segoe UI", 26, "bold"),
-    )
-    title.pack(anchor="w", pady=(8, 3))
+    title = tk.Label(shell, text="Welcome Back", bg=PANEL_BG, fg=FG_COLOR,
+                     font=("Segoe UI", 28, "bold"))
+    title.pack(anchor="w", pady=(16, 4))
 
     subtitle = tk.Label(
         shell,
-        text="Sign in to open your route dashboard.",
-        bg=PANEL_BG,
-        fg=MUTED_COLOR,
-        font=("Segoe UI", 10),
+        text="Sign in to plan routes, compare transport and manage your travel budget.",
+        bg=PANEL_BG, fg=MUTED_COLOR, font=("Segoe UI", 10), wraplength=340, justify="left",
     )
-    subtitle.pack(anchor="w", pady=(0, 22))
+    subtitle.pack(anchor="w", pady=(0, 18))
+
+    feature_box = tk.Frame(shell, bg=CARD_BG, padx=14, pady=12,
+                           highlightbackground=BORDER_COLOR, highlightthickness=1)
+    feature_box.pack(fill="x", pady=(0, 16))
+    for text, color in [
+        ("Local Transport — cheap city-to-city travel", CYAN),
+        ("Daewoo Bus — fixed AC highway routes", ORANGE),
+        ("Premium Coach — high facilities motorway express", GREEN),
+    ]:
+        tk.Label(feature_box, text=f"• {text}", bg=CARD_BG, fg=color,
+                 font=("Segoe UI", 9, "bold"), anchor="w", justify="left").pack(anchor="w", pady=2)
 
     form = tk.Frame(shell, bg=PANEL_BG)
     form.pack(fill="x")
     form.grid_columnconfigure(0, weight=1)
 
     def make_field(row, label_text, secret=False):
-        label = tk.Label(
-            form,
-            text=label_text,
-            bg=PANEL_BG,
-            fg=MUTED_COLOR,
-            font=("Segoe UI", 8, "bold"),
-        )
+        label = tk.Label(form, text=label_text, bg=PANEL_BG, fg=MUTED_COLOR,
+                         font=("Segoe UI", 8, "bold"))
         label.grid(row=row * 2, column=0, sticky="w", pady=(0 if row == 0 else 10, 6))
-
         entry = tk.Entry(
-            form,
-            bg=INPUT_BG,
-            fg=FG_COLOR,
-            insertbackground=FG_COLOR,
-            relief="flat",
-            show="●" if secret else "",
-            font=("Segoe UI", 11),
+            form, bg=INPUT_BG, fg=FG_COLOR, insertbackground=FG_COLOR,
+            relief="flat", show="●" if secret else "", font=("Segoe UI", 11),
+            highlightbackground=BORDER_COLOR, highlightthickness=1,
         )
         entry.grid(row=row * 2 + 1, column=0, sticky="ew", ipady=11)
         return label, entry
@@ -1630,12 +1633,8 @@ def show_auth_screen():
     mode = {"signup": False}
 
     def set_signup_fields_visible(visible):
-        widgets = (full_name_label, full_name_entry, email_label, email_entry)
-        for widget in widgets:
-            if visible:
-                widget.grid()
-            else:
-                widget.grid_remove()
+        for widget in (full_name_label, full_name_entry, email_label, email_entry):
+            widget.grid() if visible else widget.grid_remove()
 
     set_signup_fields_visible(False)
 
@@ -1653,7 +1652,6 @@ def show_auth_screen():
     def submit():
         username = username_entry.get().strip()
         password = password_entry.get()
-
         if not username:
             messagebox.showerror("Account Error", "Please enter your username.")
             username_entry.focus_set()
@@ -1662,7 +1660,6 @@ def show_auth_screen():
             messagebox.showerror("Account Error", "Please enter your password.")
             password_entry.focus_set()
             return
-
         try:
             if mode["signup"]:
                 full_name = full_name_entry.get().strip()
@@ -1671,7 +1668,6 @@ def show_auth_screen():
                     messagebox.showerror("Account Error", "Please enter your complete name.")
                     full_name_entry.focus_set()
                     return
-
                 create_user(full_name, username, password, email)
                 user = authenticate_user(username, password)
                 complete_login(user)
@@ -1688,30 +1684,16 @@ def show_auth_screen():
             messagebox.showerror("Database Error", str(error))
 
     action_button = tk.Button(
-        shell,
-        text="SIGN IN",
-        command=submit,
-        bg=CYAN,
-        fg=BG_COLOR,
-        activebackground=CYAN,
-        activeforeground=BG_COLOR,
-        relief="flat",
-        cursor="hand2",
-        font=("Segoe UI", 11, "bold"),
-        pady=12,
+        shell, text="SIGN IN", command=submit, bg=CYAN, fg=BG_COLOR,
+        activebackground=CYAN, activeforeground=BG_COLOR, relief="flat",
+        cursor="hand2", font=("Segoe UI", 11, "bold"), pady=12,
     )
-    action_button.pack(fill="x", pady=(22, 10))
+    action_button.pack(fill="x", pady=(20, 10))
 
     switch_button = tk.Button(
-        shell,
-        text="Create a new account",
-        bg=PANEL_BG,
-        fg=ORANGE,
-        activebackground=PANEL_BG,
-        activeforeground=ORANGE,
-        relief="flat",
-        cursor="hand2",
-        font=("Segoe UI", 9, "bold"),
+        shell, text="Create a new account", bg=PANEL_BG, fg=ORANGE,
+        activebackground=PANEL_BG, activeforeground=ORANGE, relief="flat",
+        cursor="hand2", font=("Segoe UI", 9, "bold"),
     )
     switch_button.pack()
 
@@ -1719,16 +1701,15 @@ def show_auth_screen():
         mode["signup"] = not mode["signup"]
         signup = mode["signup"]
         set_signup_fields_visible(signup)
-
         if signup:
             title.config(text="Create Account")
-            subtitle.config(text="Enter all required details to create your account.")
+            subtitle.config(text="Register to save routes, history and passenger transport plans.")
             action_button.config(text="CREATE ACCOUNT")
             switch_button.config(text="Already registered? Sign in")
             full_name_entry.focus_set()
         else:
             title.config(text="Welcome Back")
-            subtitle.config(text="Sign in to open your route dashboard.")
+            subtitle.config(text="Sign in to plan routes, compare transport and manage your travel budget.")
             action_button.config(text="SIGN IN")
             switch_button.config(text="Create a new account")
             username_entry.focus_set()
