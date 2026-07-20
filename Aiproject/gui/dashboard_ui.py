@@ -113,8 +113,13 @@ def build_dashboard_accent(parent: tk.Widget) -> tk.Canvas:
     return canvas
 
 
-def build_top_bar(parent, user_label: tk.Label, buttons: dict, theme_button: tk.Button | None = None) -> tk.Frame:
-    """Top navigation bar with a stable grid layout so buttons never overlap the title."""
+def build_top_bar(
+    parent,
+    *,
+    theme_label_text: str = "Dark Mode",
+    theme_toggle_command=None,
+) -> tuple[tk.Frame, dict[str, tk.Widget]]:
+    """Top navigation bar with buttons created inside the bar (avoids pack/grid conflict on root)."""
     theme = _t()
     bar = tk.Frame(parent, bg=theme["topbar"], padx=20, pady=12,
                    highlightbackground=theme["border"], highlightthickness=1)
@@ -144,10 +149,42 @@ def build_top_bar(parent, user_label: tk.Label, buttons: dict, theme_button: tk.
     right.grid(row=0, column=1, rowspan=2, sticky="ne", padx=(20, 0))
     btn_row = tk.Frame(right, bg=theme["topbar"])
     btn_row.pack(anchor="e")
-    if theme_button is not None:
-        theme_button.pack(in_=btn_row, side="right", padx=(6, 0))
-    for key in ("logout", "admin", "profile"):
-        buttons[key].pack(in_=btn_row, side="right", padx=(6, 0))
-    user_label.pack(in_=right, anchor="e", pady=(8, 0))
+
+    user_status_label = tk.Label(
+        right, text="", bg=theme["topbar"], fg=CYAN,
+        font=("Segoe UI", 10, "bold"),
+    )
+    profile_button = tk.Button(
+        btn_row, text="PROFILE", bg=theme["input"], fg=theme["fg"],
+        relief="flat", cursor="hand2", font=("Segoe UI", 8, "bold"), padx=10, pady=6,
+    )
+    admin_button = tk.Button(
+        btn_row, text="ADMIN", bg=PURPLE, fg="white", relief="flat",
+        cursor="hand2", font=("Segoe UI", 8, "bold"), padx=10, pady=6,
+    )
+    logout_button = tk.Button(
+        btn_row, text="LOGOUT", bg=PINK, fg="white", relief="flat",
+        cursor="hand2", font=("Segoe UI", 9, "bold"), padx=14, pady=8,
+    )
+    theme_toggle_button = tk.Button(
+        btn_row, text=theme_label_text, command=theme_toggle_command,
+        bg=theme["card"], fg=theme["fg"], relief="flat", cursor="hand2",
+        font=("Segoe UI", 8, "bold"), padx=10, pady=6,
+    )
+
+    theme_toggle_button.pack(side="right", padx=(6, 0))
+    logout_button.pack(side="right", padx=(6, 0))
+    admin_button.pack(side="right", padx=(6, 0))
+    profile_button.pack(side="right", padx=(6, 0))
+    user_status_label.pack(anchor="e", pady=(8, 0))
+
+    widgets = {
+        "user_label": user_status_label,
+        "profile": profile_button,
+        "admin": admin_button,
+        "logout": logout_button,
+        "theme": theme_toggle_button,
+    }
     bar._theme_widgets = [bar, left, chips, right, btn_row]
-    return bar
+    bar._nav_widgets = widgets
+    return bar, widgets

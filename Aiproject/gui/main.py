@@ -1013,6 +1013,7 @@ def apply_app_theme():
                         highlightbackground=theme["border"])
     theme_toggle_button.configure(text=theme_label(), bg=theme["card"], fg=theme["fg"])
     profile_button.configure(bg=theme["input"], fg=theme["fg"])
+    user_status_label.configure(bg=theme["topbar"], fg=CYAN)
     for card in stat_cards:
         card["frame"].configure(bg=theme["panel"], highlightbackground=theme["border"])
         card["card"].configure(bg=theme["card"])
@@ -1600,22 +1601,16 @@ window.grid_columnconfigure(1, weight=1)
 window.grid_rowconfigure(0, weight=0)
 window.grid_rowconfigure(1, weight=1)
 
-user_status_label = tk.Label(window, text="", bg="#08192b", fg=CYAN,
-                             font=("Segoe UI", 10, "bold"))
-profile_button = tk.Button(window, text="PROFILE", bg=INPUT_BG, fg=FG_COLOR,
-                         relief="flat", cursor="hand2", font=("Segoe UI", 8, "bold"), padx=10, pady=6)
-admin_button = tk.Button(window, text="ADMIN", bg=PURPLE, fg="white", relief="flat",
-                         cursor="hand2", font=("Segoe UI", 8, "bold"), padx=10, pady=6)
-logout_button = tk.Button(window, text="LOGOUT", bg=PINK, fg="white", relief="flat",
-                          cursor="hand2", font=("Segoe UI", 9, "bold"), padx=14, pady=8)
-theme_toggle_button = tk.Button(
-    window, text=theme_label(), command=lambda: toggle_app_theme(),
-    bg=CARD_BG, fg=FG_COLOR, relief="flat", cursor="hand2",
-    font=("Segoe UI", 8, "bold"), padx=10, pady=6,
+top_bar, nav_widgets = build_top_bar(
+    window,
+    theme_label_text=theme_label(),
+    theme_toggle_command=toggle_app_theme,
 )
-top_bar = build_top_bar(window, user_status_label, {
-    "profile": profile_button, "admin": admin_button, "logout": logout_button,
-}, theme_button=theme_toggle_button)
+user_status_label = nav_widgets["user_label"]
+profile_button = nav_widgets["profile"]
+admin_button = nav_widgets["admin"]
+logout_button = nav_widgets["logout"]
+theme_toggle_button = nav_widgets["theme"]
 top_bar.grid(row=0, column=0, columnspan=2, sticky="ew", padx=10, pady=(10, 0))
 
 # The controls panel is scrollable, so every button remains reachable on
