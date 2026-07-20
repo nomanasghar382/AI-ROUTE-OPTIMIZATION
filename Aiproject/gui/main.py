@@ -1890,7 +1890,7 @@ route_box.bind("<Configure>", resize_route_text)
 
 
 def show_auth_screen():
-    """Professional sign-in screen with route optimization background."""
+    """Clean professional sign-in screen."""
     global current_user
 
     auth = tk.Frame(window, bg=BG_COLOR)
@@ -1898,42 +1898,30 @@ def show_auth_screen():
     auth.lift()
     build_auth_background(auth)
 
+    # Compact login card — fixed size, no stretched empty space
     shell = tk.Frame(
         auth,
         bg=PANEL_BG,
-        padx=40,
-        pady=34,
+        padx=32,
+        pady=28,
         highlightbackground=BORDER_COLOR,
         highlightthickness=1,
     )
-    shell.place(relx=0.72, rely=0.5, anchor="center", width=430, relheight=0.78)
+    shell.place(relx=0.78, rely=0.5, anchor="center", width=400)
 
-    badge = tk.Frame(shell, bg="#08334A", padx=12, pady=8)
-    badge.pack(anchor="w")
-    tk.Label(badge, text="SECURE ACCESS", bg="#08334A", fg=CYAN,
-             font=("Segoe UI", 9, "bold")).pack()
+    tk.Label(shell, text="AI ROUTE SYSTEM", bg=PANEL_BG, fg=CYAN,
+             font=("Segoe UI", 10, "bold")).pack(anchor="w")
 
     title = tk.Label(shell, text="Welcome Back", bg=PANEL_BG, fg=FG_COLOR,
-                     font=("Segoe UI", 28, "bold"))
-    title.pack(anchor="w", pady=(16, 4))
+                     font=("Segoe UI", 26, "bold"))
+    title.pack(anchor="w", pady=(10, 2))
 
     subtitle = tk.Label(
         shell,
-        text="Sign in to plan routes, compare transport and manage your travel budget.",
-        bg=PANEL_BG, fg=MUTED_COLOR, font=("Segoe UI", 10), wraplength=340, justify="left",
+        text="Sign in to open your route dashboard.",
+        bg=PANEL_BG, fg=MUTED_COLOR, font=("Segoe UI", 10), wraplength=320, justify="left",
     )
-    subtitle.pack(anchor="w", pady=(0, 18))
-
-    feature_box = tk.Frame(shell, bg=CARD_BG, padx=14, pady=12,
-                           highlightbackground=BORDER_COLOR, highlightthickness=1)
-    feature_box.pack(fill="x", pady=(0, 16))
-    for text, color in [
-        ("Local Transport — cheap city-to-city travel", CYAN),
-        ("Daewoo Bus — fixed AC highway routes", ORANGE),
-        ("Premium Coach — high facilities motorway express", GREEN),
-    ]:
-        tk.Label(feature_box, text=f"• {text}", bg=CARD_BG, fg=color,
-                 font=("Segoe UI", 9, "bold"), anchor="w", justify="left").pack(anchor="w", pady=2)
+    subtitle.pack(anchor="w", pady=(0, 20))
 
     form = tk.Frame(shell, bg=PANEL_BG)
     form.pack(fill="x")
@@ -1942,13 +1930,13 @@ def show_auth_screen():
     def make_field(row, label_text, secret=False):
         label = tk.Label(form, text=label_text, bg=PANEL_BG, fg=MUTED_COLOR,
                          font=("Segoe UI", 8, "bold"))
-        label.grid(row=row * 2, column=0, sticky="w", pady=(0 if row == 0 else 10, 6))
+        label.grid(row=row * 2, column=0, sticky="w", pady=(0 if row == 0 else 12, 4))
         entry = tk.Entry(
             form, bg=INPUT_BG, fg=FG_COLOR, insertbackground=FG_COLOR,
-            relief="flat", show="●" if secret else "", font=("Segoe UI", 11),
+            relief="flat", show="●" if secret else "", font=("Segoe UI", 12),
             highlightbackground=BORDER_COLOR, highlightthickness=1,
         )
-        entry.grid(row=row * 2 + 1, column=0, sticky="ew", ipady=11)
+        entry.grid(row=row * 2 + 1, column=0, sticky="ew", ipady=10)
         return label, entry
 
     full_name_label, full_name_entry = make_field(0, "FULL NAME")
@@ -2010,18 +1998,21 @@ def show_auth_screen():
             messagebox.showerror("Database Error", str(error))
 
     action_button = tk.Button(
-        shell, text="SIGN IN", command=submit, bg=CYAN, fg=BG_COLOR,
-        activebackground=CYAN, activeforeground=BG_COLOR, relief="flat",
-        cursor="hand2", font=("Segoe UI", 11, "bold"), pady=12,
+        shell, text="SIGN IN", command=submit,
+        bg=CYAN, fg=BG_COLOR,
+        activebackground="#1ab8cc", activeforeground=BG_COLOR,
+        relief="flat", cursor="hand2",
+        font=("Segoe UI", 12, "bold"),
+        padx=16, pady=0, height=1,
     )
-    action_button.pack(fill="x", pady=(20, 10))
+    action_button.pack(fill="x", ipady=11, pady=(22, 8))
 
     switch_button = tk.Button(
         shell, text="Create a new account", bg=PANEL_BG, fg=ORANGE,
         activebackground=PANEL_BG, activeforeground=ORANGE, relief="flat",
-        cursor="hand2", font=("Segoe UI", 9, "bold"),
+        cursor="hand2", font=("Segoe UI", 9, "bold"), bd=0,
     )
-    switch_button.pack()
+    switch_button.pack(pady=(0, 4))
 
     def switch_mode():
         mode["signup"] = not mode["signup"]
@@ -2029,13 +2020,13 @@ def show_auth_screen():
         set_signup_fields_visible(signup)
         if signup:
             title.config(text="Create Account")
-            subtitle.config(text="Register to save routes, history and passenger transport plans.")
+            subtitle.config(text="Register to save routes and travel history.")
             action_button.config(text="CREATE ACCOUNT")
             switch_button.config(text="Already registered? Sign in")
             full_name_entry.focus_set()
         else:
             title.config(text="Welcome Back")
-            subtitle.config(text="Sign in to plan routes, compare transport and manage your travel budget.")
+            subtitle.config(text="Sign in to open your route dashboard.")
             action_button.config(text="SIGN IN")
             switch_button.config(text="Create a new account")
             username_entry.focus_set()
