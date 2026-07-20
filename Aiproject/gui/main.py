@@ -444,20 +444,57 @@ def show_smart_trip_settings(path=None, alternatives=None):
 
     tk.Label(controls, text="Trip Conditions", bg=PANEL_BG, fg=FG_COLOR,
              font=("Segoe UI", 17, "bold")).grid(row=0, column=0, sticky="w")
-    tk.Label(controls, text="Change any option; results update immediately.", bg=PANEL_BG,
+    tk.Label(controls, text="Pick travel mode first — own vehicle OR bus/coach ticket.", bg=PANEL_BG,
              fg=MUTED_COLOR, font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w", pady=(2, 14))
 
+    watched_widgets = []
+    row = 2
+
+    tk.Label(controls, text="Travel Mode", bg=PANEL_BG, fg=FG_COLOR,
+             font=("Segoe UI", 9, "bold")).grid(row=row, column=0, sticky="w", pady=(9, 4))
+    trip_type_box = ttk.Combobox(
+        controls, textvariable=trip_type_var,
+        values=["Passenger Transport", "Own Vehicle"],
+        state="readonly", style="Dark.TCombobox", width=30,
+    )
+    trip_type_box.grid(row=row + 1, column=0, sticky="ew", ipady=4)
+    watched_widgets.append(trip_type_box)
+    row += 2
+
+    vehicle_lbl = tk.Label(controls, text="Your Vehicle", bg=PANEL_BG, fg=FG_COLOR,
+                           font=("Segoe UI", 9, "bold"))
+    vehicle_box = ttk.Combobox(controls, textvariable=vehicle_var, values=list(VEHICLES),
+                               state="readonly", style="Dark.TCombobox", width=30)
+    transport_lbl = tk.Label(controls, text="Bus / Coach Type", bg=PANEL_BG, fg=FG_COLOR,
+                             font=("Segoe UI", 9, "bold"))
+    transport_box = ttk.Combobox(controls, textvariable=transport_mode_var, values=list(PASSENGER_TRANSPORT),
+                                 state="readonly", style="Dark.TCombobox", width=30)
+
+    def refresh_trip_fields(*_):
+        sync_trip_type()
+        if trip_type_var.get() == "Passenger Transport":
+            vehicle_lbl.grid_remove()
+            vehicle_box.grid_remove()
+            transport_lbl.grid(row=row, column=0, sticky="w", pady=(9, 4))
+            transport_box.grid(row=row + 1, column=0, sticky="ew", ipady=4)
+        else:
+            transport_lbl.grid_remove()
+            transport_box.grid_remove()
+            vehicle_lbl.grid(row=row, column=0, sticky="w", pady=(9, 4))
+            vehicle_box.grid(row=row + 1, column=0, sticky="ew", ipady=4)
+
+    trip_type_box.bind("<<ComboboxSelected>>", lambda _e: (refresh_trip_fields(), refresh_live()))
+    watched_widgets.extend([vehicle_box, transport_box])
+    refresh_trip_fields()
+    row += 2
+
     combo_fields = [
-        ("Vehicle", vehicle_var, list(VEHICLES)),
-        ("Passenger Transport", transport_mode_var, list(PASSENGER_TRANSPORT)),
         ("Route Priority", priority_var, ["Shortest", "Fastest", "Cheapest"]),
         ("Traffic Level", traffic_var, list(TRAFFIC_FACTORS)),
         ("Weather", weather_var, list(WEATHER_FACTORS)),
         ("Road Condition", road_condition_var, list(ROAD_FACTORS)),
         ("Departure Hour", departure_hour_var, [str(i) for i in range(24)]),
     ]
-    watched_widgets = []
-    row = 2
     for label, var, values in combo_fields:
         tk.Label(controls, text=label, bg=PANEL_BG, fg=FG_COLOR,
                  font=("Segoe UI", 9, "bold")).grid(row=row, column=0, sticky="w", pady=(9, 4))
@@ -485,9 +522,6 @@ def show_smart_trip_settings(path=None, alternatives=None):
     tk.Checkbutton(checks, text="Round Trip", variable=round_trip_var, bg=PANEL_BG, fg=FG_COLOR,
                    selectcolor=INPUT_BG, activebackground=PANEL_BG, activeforeground=FG_COLOR,
                    font=("Segoe UI", 9, "bold")).pack(anchor="w")
-    tk.Checkbutton(checks, text="Use Passenger Transport Fare", variable=use_passenger_transport_var,
-                   bg=PANEL_BG, fg=FG_COLOR, selectcolor=INPUT_BG, activebackground=PANEL_BG,
-                   activeforeground=FG_COLOR, font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(6, 0))
     tk.Checkbutton(checks, text="Smart Algorithm", variable=auto_algorithm_var, bg=PANEL_BG, fg=FG_COLOR,
                    selectcolor=INPUT_BG, activebackground=PANEL_BG, activeforeground=FG_COLOR,
                    font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(6, 0))
@@ -730,13 +764,13 @@ def show_smart_trip_settings(path=None, alternatives=None):
         widget.bind("<KeyRelease>", refresh_live)
     round_trace = round_trip_var.trace_add("write", lambda *_: refresh_live())
     auto_trace = auto_algorithm_var.trace_add("write", lambda *_: refresh_live())
-    passenger_trace = use_passenger_transport_var.trace_add("write", lambda *_: refresh_live())
+    trip_trace = trip_type_var.trace_add("write", lambda *_: refresh_live())
 
     def cleanup_traces(_event=None):
         try:
             round_trip_var.trace_remove("write", round_trace)
             auto_algorithm_var.trace_remove("write", auto_trace)
-            use_passenger_transport_var.trace_remove("write", passenger_trace)
+            trip_type_var.trace_remove("write", trip_trace)
         except tk.TclError:
             pass
 
@@ -1083,9 +1117,8 @@ def update_dashboard_status(plan=None, start=None, goal=None, algorithm_name=Non
     budget_text = f"Rs {float(budget_var.get() or 0):,.0f}" if budget_var.get() else "Not set"
     dashboard_status["Budget"].config(text=budget_text)
     trip = "Round Trip" if round_trip_var.get() else "One Way"
-    if use_passenger_transport_var.get():
-        trip += " • Passenger Fare"
-    dashboard_status["Trip Type"].config(text=trip)
+    mode = trip_type_var.get()
+    dashboard_status["Trip Type"].config(text=f"{mode}  •  {trip}")
     dashboard_status["Road Filter"].config(text=road_type_var.get())
 
     if start and goal:
@@ -1317,7 +1350,9 @@ def show_transport_budget_window(path=None):
         for mode, profile in PASSENGER_TRANSPORT.items():
             if profile["label"] == mode_text:
                 transport_mode_var.set(mode)
+                trip_type_var.set("Passenger Transport")
                 use_passenger_transport_var.set(True)
+                update_travel_fields()
                 popup.destroy()
                 refresh_live_fare_estimate()
                 route = get_transport_route(source_var.get(), dest_var.get(), mode)
@@ -1377,6 +1412,27 @@ def refresh_live_fare_estimate(*_args):
         return
 
     fares = estimate_route_fares(start, goal, passengers, round_trip_var.get())
+
+    if not use_passenger_transport_var.get():
+        preview = alternative_routes(start, goal, 1)
+        if preview:
+            _path, distance = preview[0]
+            fuel_litres, vehicle_cost = calculate_expenses(distance, mileage, price)
+            live_fare_box.config(
+                text=(
+                    f"Own vehicle ({vehicle_var.get()}): ~Rs {vehicle_cost:,.0f} estimated\n"
+                    f"Fuel: {fuel_litres:.1f} L  •  Distance: {distance:,.0f} km  •  "
+                    f"Mileage: {mileage} km/L @ Rs {price:.0f}/L"
+                )
+            )
+            result_values["Cost"].config(text=f"Rs {vehicle_cost:,.0f}")
+            result_values["Fuel"].config(text=f"{fuel_litres:.1f} L")
+            transport_badge.config(
+                text=f"{vehicle_var.get()} fuel estimate  •  Rs {vehicle_cost:,.0f}",
+                fg=CYAN,
+            )
+        return
+
     if not fares:
         live_fare_box.config(text="No passenger transport corridor found for this city pair.")
         return
@@ -1665,6 +1721,30 @@ round_trip_var = tk.BooleanVar(value=False)
 auto_algorithm_var = tk.BooleanVar(value=False)
 transport_mode_var = tk.StringVar(value="Daewoo Bus")
 use_passenger_transport_var = tk.BooleanVar(value=True)
+trip_type_var = tk.StringVar(value="Passenger Transport")
+
+
+def sync_trip_type(*_args):
+    """Own vehicle = fuel cost. Passenger transport = bus/coach ticket fare."""
+    use_passenger_transport_var.set(trip_type_var.get() == "Passenger Transport")
+    update_travel_fields()
+
+
+def update_travel_fields():
+    is_passenger = trip_type_var.get() == "Passenger Transport"
+    if is_passenger:
+        vehicle_label.grid_remove()
+        vehicle_combo.grid_remove()
+        number_frame.grid_remove()
+        transport_label.grid(row=13, column=0, sticky="w", pady=(8, 4))
+        transport_combo.grid(row=14, column=0, sticky="ew", ipady=5)
+    else:
+        transport_label.grid_remove()
+        transport_combo.grid_remove()
+        vehicle_label.grid(row=13, column=0, sticky="w", pady=(8, 4))
+        vehicle_combo.grid(row=14, column=0, sticky="ew", ipady=5)
+        number_frame.grid(row=15, column=0, sticky="ew")
+    refresh_live_fare_estimate()
 
 def field_label(text, row):
     tk.Label(left, text=text, bg=PANEL_BG, fg=FG_COLOR,
@@ -1684,11 +1764,18 @@ ttk.Combobox(left, textvariable=road_type_var, values=ROAD_TYPES, state="readonl
              style="Dark.TCombobox").grid(row=9, column=0, sticky="ew", ipady=5)
 
 create_section_header(left, "02", "Travel & Budget",
-                      "Vehicle metrics and passenger transport").grid(
+                      "Choose how you travel — own vehicle or passenger ticket").grid(
     row=10, column=0, sticky="w", pady=(16, 10))
 
+field_label("Travel Mode", 11)
+ttk.Combobox(
+    left, textvariable=trip_type_var,
+    values=["Passenger Transport", "Own Vehicle"],
+    state="readonly", style="Dark.TCombobox",
+).grid(row=12, column=0, sticky="ew", ipady=5)
+
 number_frame = tk.Frame(left, bg=PANEL_BG)
-number_frame.grid(row=11, column=0, sticky="ew")
+number_frame.grid(row=15, column=0, sticky="ew")
 number_frame.grid_columnconfigure((0, 1), weight=1)
 tk.Label(number_frame, text="Mileage (km/L)", bg=PANEL_BG, fg=FG_COLOR,
          font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w")
@@ -1705,7 +1792,7 @@ mileage_entry.grid(row=1, column=0, sticky="ew", ipady=10, padx=(0, 5), pady=(5,
 price_entry.grid(row=1, column=1, sticky="ew", ipady=10, padx=(5, 0), pady=(5, 0))
 
 budget_frame = tk.Frame(left, bg=PANEL_BG)
-budget_frame.grid(row=12, column=0, sticky="ew", pady=(10, 0))
+budget_frame.grid(row=16, column=0, sticky="ew", pady=(10, 0))
 budget_frame.grid_columnconfigure((0, 1), weight=1)
 tk.Label(budget_frame, text="Passengers", bg=PANEL_BG, fg=FG_COLOR,
          font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w")
@@ -1720,19 +1807,19 @@ budget_entry = tk.Entry(budget_frame, textvariable=budget_var, bg=INPUT_BG, fg=F
 passengers_entry.grid(row=1, column=0, sticky="ew", ipady=10, padx=(0, 5), pady=(5, 0))
 budget_entry.grid(row=1, column=1, sticky="ew", ipady=10, padx=(5, 0), pady=(5, 0))
 
-field_label("Vehicle Type", 13)
+vehicle_label = tk.Label(left, text="Your Vehicle (fuel & toll)", bg=PANEL_BG, fg=FG_COLOR,
+                         font=("Segoe UI", 9, "bold"))
 vehicle_combo = ttk.Combobox(left, textvariable=vehicle_var, values=list(VEHICLES),
                              state="readonly", style="Dark.TCombobox")
-vehicle_combo.grid(row=14, column=0, sticky="ew", ipady=5)
 
-field_label("Passenger Transport", 15)
+transport_label = tk.Label(left, text="Bus / Coach Type (ticket fare)", bg=PANEL_BG, fg=FG_COLOR,
+                           font=("Segoe UI", 9, "bold"))
 transport_combo = ttk.Combobox(left, textvariable=transport_mode_var, values=list(PASSENGER_TRANSPORT),
                                state="readonly", style="Dark.TCombobox")
-transport_combo.grid(row=16, column=0, sticky="ew", ipady=5)
 
 fare_preview_shell = tk.Frame(left, bg=CARD_BG, padx=12, pady=10,
                               highlightbackground=BORDER_COLOR, highlightthickness=1)
-fare_preview_shell.grid(row=17, column=0, sticky="ew", pady=(12, 0))
+fare_preview_shell.grid(row=18, column=0, sticky="ew", pady=(12, 0))
 tk.Label(fare_preview_shell, text="LIVE FARE PREVIEW", bg=CARD_BG, fg=CYAN,
          font=("Segoe UI", 8, "bold")).pack(anchor="w")
 live_fare_box = tk.Label(
@@ -1745,7 +1832,7 @@ live_fare_box.pack(anchor="w", pady=(6, 0))
 
 create_section_header(left, "03", "Quick Actions",
                       "Plan, compare and review your journey").grid(
-    row=18, column=0, sticky="w", pady=(18, 10))
+    row=19, column=0, sticky="w", pady=(18, 10))
 
 for row, (text, command, bg, fg, icon) in enumerate([
     ("Smart Trip Settings", show_smart_trip_settings, GREEN, BG_COLOR, "⚙"),
@@ -1755,16 +1842,17 @@ for row, (text, command, bg, fg, icon) in enumerate([
     ("Compare Algorithms", compare_all_algorithms, ORANGE, "white", "📊"),
     ("Search History", show_search_history, PURPLE, "white", "🕘"),
     ("Reset Dashboard", reset_dashboard, INPUT_BG, MUTED_COLOR, "↺"),
-], start=19):
+], start=20):
     create_action_button(left, text, command, bg, fg, icon).grid(
-        row=row, column=0, sticky="ew", pady=(10 if row == 19 else 6, 0))
+        row=row, column=0, sticky="ew", pady=(10 if row == 20 else 6, 0))
 
 hint = tk.Label(left, text="F11 Full Screen  •  Esc Exit  •  Login required for history",
                 bg=PANEL_BG, fg=MUTED_COLOR, font=("Segoe UI", 8))
-hint.grid(row=27, column=0, sticky="sw", pady=(20, 0))
+hint.grid(row=28, column=0, sticky="sw", pady=(20, 0))
 
 for widget in (vehicle_combo, transport_combo):
     widget.bind("<<ComboboxSelected>>", lambda _e: refresh_live_fare_estimate())
+trip_type_var.trace_add("write", sync_trip_type)
 for var in (source_var, dest_var, transport_mode_var, vehicle_var, passengers_var):
     var.trace_add("write", lambda *_: refresh_live_fare_estimate())
 round_trip_var.trace_add("write", lambda *_: refresh_live_fare_estimate())
@@ -1774,6 +1862,7 @@ mileage_entry.bind("<KeyRelease>", lambda _e: refresh_live_fare_estimate())
 price_entry.bind("<KeyRelease>", lambda _e: refresh_live_fare_estimate())
 passengers_entry.bind("<KeyRelease>", lambda _e: refresh_live_fare_estimate())
 budget_entry.bind("<KeyRelease>", lambda _e: refresh_live_fare_estimate())
+update_travel_fields()
 
 
 right = tk.Frame(window, bg=PANEL_BG, highlightbackground=BORDER_COLOR, highlightthickness=1)
