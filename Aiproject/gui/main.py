@@ -1043,6 +1043,10 @@ def apply_app_theme():
     status_strip.configure(bg=theme["card"], highlightbackground=theme["border"])
     results.configure(bg=theme["panel"])
     preview_shell.configure(bg=theme["panel"], highlightbackground=theme["border"])
+    if preview_viewport is not None:
+        preview_viewport.configure(bg=theme["graph"])
+    if preview_inner is not None:
+        preview_inner.configure(bg=theme["graph"])
     route_box.configure(bg=theme["route_box"], highlightbackground=theme["route_border"])
     route_header.configure(bg=theme["route_box"])
     route_label.configure(bg=theme["route_box"], fg=theme["fg"])
