@@ -496,7 +496,6 @@ def show_smart_trip_settings(path=None, alternatives=None):
     row += 2
 
     combo_fields = [
-        ("Route Priority", priority_var, ["Shortest", "Fastest", "Cheapest"]),
         ("Traffic Level", traffic_var, list(TRAFFIC_FACTORS)),
         ("Weather", weather_var, list(WEATHER_FACTORS)),
         ("Road Condition", road_condition_var, list(ROAD_FACTORS)),
@@ -602,7 +601,7 @@ def show_smart_trip_settings(path=None, alternatives=None):
                            font=("Segoe UI", 17, "bold"), wraplength=900, justify="left")
     route_title.grid(row=0, column=0, columnspan=2, sticky="w", padx=22, pady=(22, 10))
     detail_labels = {}
-    details = ["Vehicle", "Transport Mode", "Transport Route", "Priority", "Traffic", "Weather",
+    details = ["Vehicle", "Transport Mode", "Transport Route", "Traffic", "Weather",
                "Road Condition", "Departure", "Passengers / Luggage", "Passenger Fare",
                "Budget Status", "Recommended Algorithm"]
     for idx, name in enumerate(details):
@@ -708,14 +707,13 @@ def show_smart_trip_settings(path=None, alternatives=None):
             "Vehicle": vehicle_var.get(),
             "Transport Mode": f'{plan.transport_mode} ({plan.transport_budget_status})',
             "Transport Route": plan.transport_route_name or "—",
-            "Priority": priority_var.get(),
             "Traffic": f"{traffic_var.get()} (delay factor {TRAFFIC_FACTORS[traffic_var.get()]:.2f}x)",
             "Weather": f"{weather_var.get()} ({WEATHER_FACTORS[weather_var.get()]:.2f}x)",
             "Road Condition": road_condition_var.get(), "Departure": plan.departure,
             "Passengers / Luggage": f"{numbers['passengers']} passenger(s), {numbers['luggage']:,.0f} kg",
             "Passenger Fare": f"Rs {plan.passenger_fare:,.2f} for {numbers['passengers']} passenger(s)",
             "Budget Status": plan.budget_status,
-            "Recommended Algorithm": smart_algorithm(priority_var.get(), len(road_network)),
+            "Recommended Algorithm": smart_algorithm(len(road_network)),
         }
         for key, value in values.items(): detail_labels[key].config(text=value)
 
@@ -794,7 +792,7 @@ def on_calculate():
     apply_road_filter(selected_road_type)
     algorithm_name = algo_var.get()
     if auto_algorithm_var.get():
-        algorithm_name = smart_algorithm(priority_var.get(), len(road_network))
+        algorithm_name = smart_algorithm(len(road_network))
         algo_var.set(algorithm_name)
     function = ALGORITHMS[algorithm_name]
     try:
@@ -1765,7 +1763,6 @@ dest_var = tk.StringVar(value=cities[-1])
 algo_var = tk.StringVar(value="UCS")
 road_type_var = tk.StringVar(value="All Roads")
 vehicle_var = tk.StringVar(value="Car")
-priority_var = tk.StringVar(value="Shortest")
 traffic_var = tk.StringVar(value="Moderate")
 weather_var = tk.StringVar(value="Clear")
 road_condition_var = tk.StringVar(value="Good")

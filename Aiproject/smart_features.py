@@ -606,7 +606,5 @@ def alternative_routes(start, goal, limit=3):
     return results
 
 
-def smart_algorithm(priority: str, network_size: int) -> str:
-    if priority in {"Shortest", "Cheapest", "Fastest"}:
-        return "A*" if network_size > 20 else "UCS"
-    return "BFS"
+def smart_algorithm(network_size: int) -> str:
+    return "A*" if network_size > 20 else "UCS"

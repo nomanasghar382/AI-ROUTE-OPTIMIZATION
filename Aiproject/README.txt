@@ -60,7 +60,7 @@ New GUI includes:
 - Complete Road Segments table
 - Alternative Routes table with estimated cost
 - Safety Warnings and Recommended Stops tab
-- Vehicle, priority, traffic, weather, road condition, departure time, passengers, luggage and budget controls
+- Vehicle, traffic, weather, road condition, departure time, passengers, luggage and budget controls
 - Instant live result updates whenever trip settings change
 - Apply & Find Updated Route button to rerun the selected AI algorithm
 
